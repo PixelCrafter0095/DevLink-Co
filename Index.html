@@ -1,0 +1,3234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevLink Co. - Resource Management Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #e5e5e5; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #d4d4d4; }
+
+    /* PM session deterrents — best-effort only, see note in chat: no website can truly
+       block screenshots or screen recording. These just make casual copying slightly harder. */
+    body.pm-restricted { -webkit-user-select: none; user-select: none; }
+    body.pm-restricted img { pointer-events: none; }
+    @media print {
+      body.pm-restricted * { display: none !important; }
+      body.pm-restricted::after {
+        content: "Printing is disabled for this account.";
+        display: block; padding: 40px; font-family: sans-serif; font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body class="bg-neutral-50 flex flex-col h-screen text-neutral-900 overflow-hidden antialiased">
+
+  <div id="authGate" class="fixed inset-0 bg-neutral-950/90 z-[100] flex items-center justify-center backdrop-blur-sm">
+    <div class="bg-white rounded-2xl p-8 w-96 shadow-2xl border border-neutral-100">
+      <div class="mb-6 text-center">
+        <div class="w-12 h-12 bg-neutral-900 text-white rounded-xl mx-auto flex items-center justify-center font-bold text-base mb-3 shadow-md">DL</div>
+        <h2 class="text-lg font-bold tracking-tight text-neutral-900">Authentication Required</h2>
+        <p class="text-xs text-neutral-400 mt-1">DevLink Co. Workspace Access</p>
+      </div>
+
+      <div id="authStep1" class="space-y-4">
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1.5">Access Code</label>
+          <input type="password" id="gateCode" oninput="checkAccessCode()" onkeydown="if(event.key==='Enter') verifyAccessCode()" class="w-full border border-neutral-200 bg-neutral-50 rounded-xl p-3 text-center font-mono tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-neutral-900 transition" placeholder="••••">
+        </div>
+        <button id="gateSubmit" onclick="verifyAccessCode()" class="hidden w-full bg-neutral-900 text-white py-3 rounded-xl text-sm font-semibold hover:bg-neutral-800 transition active:scale-[0.98] shadow-sm">Continue</button>
+      </div>
+
+      <div id="authStep2" class="hidden space-y-4">
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1.5">Your Code</label>
+          <input type="text" id="gateUserCode" oninput="clearGateError()" onkeydown="if(event.key==='Enter') verifyUserCode()" class="w-full border border-neutral-200 bg-neutral-50 rounded-xl p-3 text-center font-mono tracking-widest text-lg uppercase focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-neutral-900 transition" placeholder="Your personal code">
+          <p id="gateError" class="hidden text-[10px] text-neutral-500 font-semibold mt-1.5 text-center">That code wasn't recognized. Check it and try again.</p>
+        </div>
+        <button onclick="verifyUserCode()" class="w-full bg-neutral-900 text-white py-3 rounded-xl text-sm font-semibold hover:bg-neutral-800 transition active:scale-[0.98] shadow-sm">Enter</button>
+      </div>
+    </div>
+  </div>
+
+  <header class="h-16 bg-white border-b border-neutral-200 flex items-center justify-between px-6 z-20 shrink-0 shadow-sm">
+    <div class="flex items-center space-x-8">
+      <div class="flex items-center">
+        <div class="w-8 h-8 bg-neutral-900 text-white rounded-lg flex items-center justify-center font-black text-xs mr-3 shadow-sm">DL</div>
+        <span class="font-black text-sm tracking-tight text-neutral-900 uppercase">DevLink Co.</span>
+      </div>
+      <nav class="flex items-center space-x-1 bg-neutral-100 p-1 rounded-xl">
+        <button onclick="switchView('outreach')" id="nav-outreach" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Outreach Pipeline</button>
+        <button onclick="switchView('team')" id="nav-team" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Team Database</button>
+        <button onclick="switchView('jobs')" id="nav-jobs" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Jobs</button>
+        <button onclick="switchView('overview')" id="nav-overview" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Overview</button>
+        <button onclick="switchView('activity')" id="nav-activity" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Activity Log</button>
+        <button onclick="switchView('archive')" id="nav-archive" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">Archive</button>
+      </nav>
+    </div>
+    <div class="flex items-center space-x-3">
+      <input type="file" id="restoreFile" accept="application/json" class="hidden" onchange="handleRestoreFile(event)">
+      <button id="restoreBtnLabel" onclick="document.getElementById('restoreFile').click()" class="px-3 py-2 border border-neutral-200 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Restore</button>
+      <button id="backupBtn" onclick="backupData()" class="px-3 py-2 border border-neutral-200 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Backup</button>
+      <div id="header-actions" class="flex items-center space-x-2">
+        <button id="exportCsvBtn" onclick="exportToCSV()" class="px-3 py-2 border border-neutral-200 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Export CSV</button>
+        <button id="createProfileBtn" onclick="openModal('createModal')" class="bg-neutral-900 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-neutral-800 transition shadow-sm">+ Create Profile</button>
+        <button id="createJobBtn" onclick="openCreateJobModal()" class="bg-neutral-900 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-neutral-800 transition shadow-sm" style="display:none;">+ Create Job</button>
+      </div>
+      <span id="sessionIndicator" class="px-2.5 py-1 bg-neutral-100 border border-neutral-200 rounded-lg text-[10px] font-bold uppercase tracking-wide text-neutral-500">Admin</span>
+      <button onclick="signOut()" class="px-3 py-2 border border-neutral-200 text-neutral-500 rounded-lg text-xs font-semibold hover:bg-neutral-900 hover:text-white hover:border-neutral-900 transition">Sign Out</button>
+    </div>
+  </header>
+
+  <div id="sub-nav" class="px-6 py-3 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 bg-white z-10 shrink-0">
+    <div class="flex items-center space-x-4">
+      <div class="relative w-72">
+        <input type="text" id="searchBar" oninput="onSearchInput()" placeholder="Search records, skills..." class="w-full bg-neutral-50 border border-neutral-200 rounded-xl py-2 pl-4 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-neutral-900 transition">
+      </div>
+      <div id="filter-pills" class="flex flex-wrap gap-1.5"></div>
+    </div>
+
+    <div class="flex items-center space-x-1.5 text-xs">
+      <span class="text-neutral-400 text-[10px] font-bold uppercase tracking-wider">Sort By:</span>
+      <select id="sortBy" onchange="render()" class="bg-neutral-50 border border-neutral-200 rounded-lg p-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-neutral-900">
+        <option value="recent">Date Added</option>
+        <option value="alpha">Alphabetical</option>
+        <option value="deadline">Deadline (Soonest)</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="global-banner"></div>
+
+  <div class="flex-1 flex overflow-hidden">
+    <div class="flex-1 overflow-y-auto p-6" id="cards-container"></div>
+    <div id="detail-panel" class="bg-white border-l border-neutral-200 flex flex-col h-full overflow-y-auto overflow-x-hidden shadow-xl z-10 transition-all duration-200 ease-out" style="width:0px; opacity:0; pointer-events:none; padding:0;"></div>
+  </div>
+
+  <div id="createModal" onclick="if(event.target === this) closeModal('createModal')" class="fixed inset-0 bg-neutral-950/40 z-50 hidden flex items-center justify-center backdrop-blur-xs">
+    <div class="bg-white rounded-2xl p-6 w-[420px] shadow-2xl border border-neutral-100 animate-in fade-in zoom-in-95 duration-150">
+      <h3 class="text-base font-bold tracking-tight mb-4 text-neutral-900">Create Profile</h3>
+      <div class="space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Discord Name *</label>
+          <input type="text" id="new-discord-name" placeholder="e.g. John Doe" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Discord Username *</label>
+          <input type="text" id="new-discord-username" placeholder="e.g. johndoe_99" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1.5">Assigned Roles</label>
+          <div id="creation-roles-matrix" class="flex flex-wrap gap-1.5 p-2 bg-neutral-50 border border-neutral-200 rounded-lg">
+            <button type="button" onclick="toggleRoleInCreation('Developer')" data-role="Developer" class="px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100">Developer</button>
+            <button type="button" onclick="toggleRoleInCreation('Agent')" data-role="Agent" class="px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100">Agent</button>
+            <button type="button" onclick="toggleRoleInCreation('Project Manager')" data-role="Project Manager" class="px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100">Project Manager</button>
+            <button type="button" onclick="toggleRoleInCreation('Moderator')" data-role="Moderator" class="px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100">Moderator</button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Skills (comma separated)</label>
+          <input type="text" id="new-skills" onkeydown="if(event.key==='Enter'){createProfile()}" placeholder="Lowpoly, Realistic, Semi-Realistic, Stylized" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1.5">Skill Type</label>
+          <div id="creation-skilltype-matrix" class="flex flex-wrap gap-1.5 p-2 bg-neutral-50 border border-neutral-200 rounded-lg"></div>
+        </div>
+      </div>
+      <div class="flex justify-end space-x-2 mt-6 pt-4 border-t border-neutral-100">
+        <button onclick="closeModal('createModal')" class="px-4 py-2 border border-neutral-200 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Cancel</button>
+        <button onclick="createProfile()" class="px-4 py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="createJobModal" onclick="if(event.target === this) closeModal('createJobModal')" class="fixed inset-0 bg-neutral-950/40 z-50 hidden flex items-center justify-center backdrop-blur-xs">
+    <div class="bg-white rounded-2xl p-6 w-[460px] shadow-2xl border border-neutral-100 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+      <h3 class="text-base font-bold tracking-tight mb-4 text-neutral-900">Create Job</h3>
+      <div class="space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Job Title *</label>
+          <input type="text" id="new-job-title" placeholder="e.g. Custom Farming Simulator Map" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Description</label>
+          <textarea id="new-job-description" placeholder="What needs to be built, scope, requirements..." class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 h-20 focus:outline-none focus:ring-2 focus:ring-neutral-900"></textarea>
+        </div>
+        <div>
+          <label class="block font-semibold text-neutral-600 mb-1">Images</label>
+          <input type="file" id="new-job-image-upload" accept="image/*" multiple class="hidden" onchange="handleNewJobImageUpload(event)">
+          <button type="button" onclick="document.getElementById('new-job-image-upload').click()" class="w-full border border-dashed border-neutral-300 rounded-lg p-2.5 bg-neutral-50 text-neutral-500 font-semibold hover:bg-neutral-100 hover:border-neutral-400 transition text-center">+ Attach Images</button>
+          <div id="new-job-image-preview" class="flex flex-wrap gap-2 mt-2"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold text-neutral-600 mb-1">Price</label>
+            <input type="text" id="new-job-price" placeholder="e.g. $250 or 15,000 Robux" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+          </div>
+          <div>
+            <label class="block font-semibold text-neutral-600 mb-1">Deadline</label>
+            <input type="date" id="new-job-deadline" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold text-neutral-600 mb-1">Client Discord Name</label>
+            <input type="text" id="new-job-client-name" placeholder="e.g. Jane Smith" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+          </div>
+          <div>
+            <label class="block font-semibold text-neutral-600 mb-1">Client Discord Username</label>
+            <input type="text" id="new-job-client-username" placeholder="e.g. janesmith_dev" class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end space-x-2 mt-6 pt-4 border-t border-neutral-100">
+        <button onclick="closeModal('createJobModal')" class="px-4 py-2 border border-neutral-200 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Cancel</button>
+        <button onclick="createJob()" class="px-4 py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Save Job</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="assignPickerModal" onclick="if(event.target === this) closeAssignPicker()" class="fixed inset-0 bg-neutral-950/40 z-50 hidden flex items-center justify-center backdrop-blur-xs">
+    <div class="bg-white rounded-2xl p-6 w-[460px] shadow-2xl border border-neutral-100 animate-in fade-in zoom-in-95 duration-150 max-h-[80vh] flex flex-col">
+      <h3 id="assign-picker-title" class="text-base font-bold tracking-tight mb-3 text-neutral-900">Add</h3>
+      <input type="text" id="assign-picker-search" oninput="renderAssignPickerList()" placeholder="Search..." class="w-full border border-neutral-200 rounded-lg p-2.5 bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-900 mb-2 text-xs">
+      <div id="assign-picker-skilltype-filters" class="flex flex-wrap gap-1.5 mb-3"></div>
+      <div id="assign-picker-list" class="flex-1 overflow-y-auto space-y-1.5 pr-1"></div>
+      <div class="flex justify-end pt-4 mt-3 border-t border-neutral-100">
+        <button onclick="closeAssignPicker()" class="px-4 py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="imageLightbox" onclick="closeImageLightbox()" class="fixed inset-0 bg-neutral-950/90 z-[60] hidden items-center justify-center p-8 cursor-zoom-out">
+    <img id="imageLightboxImg" src="" class="max-w-full max-h-full rounded-lg shadow-2xl">
+    <button onclick="closeImageLightbox()" class="absolute top-6 right-6 text-white bg-white/10 hover:bg-white/20 rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition">Close</button>
+  </div>
+
+  <div id="toast-container" class="fixed bottom-6 left-6 z-50 flex flex-col gap-2 w-96"></div>
+
+  <div id="quickAddContainer" class="fixed bottom-6 right-6 z-40 flex flex-col items-end">
+    <div id="quickAddMenu" class="hidden mb-2 bg-white border border-neutral-200 rounded-xl shadow-xl p-1.5 w-48">
+      <button onclick="quickAddAction('profile')" class="w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition">+ New Profile</button>
+      <button onclick="quickAddAction('job')" class="w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition">+ New Job</button>
+    </div>
+    <button onclick="toggleQuickAdd()" title="Quick Add" class="w-14 h-14 rounded-full bg-neutral-900 text-white shadow-xl hover:bg-neutral-800 transition flex items-center justify-center text-2xl font-light">+</button>
+  </div>
+
+  <script>
+    function normalizeProfile(p) {
+      if (!p.username) p.username = p.discord || p.name || ('unknown-' + Math.floor(Math.random() * 100000));
+      if (!p.name) p.name = p.username;
+      if (!p.discord) p.discord = p.username;
+      if (!p.id) p.id = 'DL-' + Math.floor(100000 + Math.random() * 900000);
+      if (!p.roles) p.roles = p.role ? [p.role] : ['Developer'];
+      if (!p.skills) p.skills = [];
+      if (!p.skillTypes) p.skillTypes = [];
+      if (!p.status) p.status = 'Contacted';
+      if (p.priority === undefined) p.priority = 'Normal';
+      if (p.rating === undefined) p.rating = 0;
+      if (!p.performanceLog) p.performanceLog = [];
+      if (p.pinned === undefined) p.pinned = false;
+      if (p.isTeam === undefined) p.isTeam = false;
+      if (p.archived === undefined) p.archived = false;
+      if (!p.timestamp) p.timestamp = Date.now();
+      if (!p.lastActivity) p.lastActivity = p.timestamp;
+      if (!p.dateContacted) p.dateContacted = new Date(p.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      if (!p.timerStartedTimestamp) p.timerStartedTimestamp = p.timestamp;
+      if (!p.stageHistory) p.stageHistory = [{ stage: p.status, enteredAt: p.timestamp }];
+      if (p.notes === undefined) p.notes = '';
+      if (!p.application) p.application = {};
+      if (p.reapplyCount === undefined) p.reapplyCount = 0;
+      if (!p.availability) p.availability = 'Available';
+      if (!p.pmAccess) p.pmAccess = { status: 'Inactive', code: null, codeGeneratedAt: null, activatedAt: null, revokedAt: null, revokedReason: null, lastSignIn: null };
+      return p;
+    }
+
+    const AVAILABILITY_OPTIONS = ['Available', 'Busy', 'Not Taking Work'];
+
+    const JOB_PROGRESS_STAGES = ['Not Started', 'In Progress', 'Demo Ready', 'Finished', 'Paid', 'Cancelled'];
+
+    const DEV_SKILL_TYPES = ['Modeling', 'Building', 'Scripting', 'Visual Effects', 'Graphic Design', 'Sound Design', 'UI'];
+
+    function trashIcon(size = 'w-3.5 h-3.5') {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${size} shrink-0"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
+    }
+
+    function normalizeJob(j) {
+      if (!j.id) j.id = 'JOB-' + Math.floor(100000 + Math.random() * 900000);
+      if (!j.title) j.title = 'Untitled Job';
+      if (!j.description) j.description = '';
+      if (!j.images) j.images = [];
+      if (!j.price) j.price = '';
+      if (!j.deadline) j.deadline = '';
+      if (!j.clientName) j.clientName = '';
+      if (!j.clientUsername) j.clientUsername = '';
+      if (!j.assignedPMIds) j.assignedPMIds = [];
+      if (!j.assignedDevIds) j.assignedDevIds = [];
+      if (!j.status) j.status = 'Open';
+      if (!j.progressStatus) j.progressStatus = 'Not Started';
+      if (!j.notes) j.notes = '';
+      if (!j.devTasks) j.devTasks = {};
+      // Migrate old single-string-per-dev task format into array-of-task-objects
+      Object.keys(j.devTasks).forEach(profileId => {
+        const val = j.devTasks[profileId];
+        if (typeof val === 'string') {
+          j.devTasks[profileId] = val.trim() ? [{ id: 'T-' + Math.random().toString(36).slice(2, 8), text: val, completed: false }] : [];
+        } else if (!Array.isArray(val)) {
+          j.devTasks[profileId] = [];
+        }
+      });
+      if (!j.createdAt) j.createdAt = Date.now();
+      if (!j.lastActivity) j.lastActivity = j.createdAt;
+      if (!j.files) j.files = [];
+      if (!j.progressHistory) j.progressHistory = [{ status: j.progressStatus, enteredAt: j.createdAt }];
+      return j;
+    }
+
+    let profiles = (JSON.parse(localStorage.getItem('dl_corp_db_v4')) || []).map(normalizeProfile);
+    let jobs = (JSON.parse(localStorage.getItem('dl_jobs_v1')) || []).map(normalizeJob);
+    let lastBackupTimestamp = parseInt(localStorage.getItem('dl_last_backup_ts') || '0', 10) || null;
+    let remindersDismissed = false;
+    let selectedJobId = null;
+    let confirmingJobDeleteId = null;
+    let assignPickerContext = null; // { mode: 'peopleForJob'|'jobsForPerson', jobId, roleType, profileId }
+    let activityLog = JSON.parse(localStorage.getItem('dl_activity_log_v1')) || [];
+    let currentView = 'outreach';
+    let currentFilter = 'All';
+    let selectedProfileId = null;
+    let selectedCreationRoles = [];
+    let selectedCreationSkillTypes = [];
+    let selectedOnboardingRoles = [];
+    let liveClockInterval = null;
+
+    const PAGE_SIZE = 25;
+    let groupLimits = {};
+    let collapsedGroups = {};
+
+
+    function resetGroupLimits() { groupLimits = {}; }
+
+    function onSearchInput() {
+      resetGroupLimits();
+      render();
+    }
+
+    const statusColors = {
+      'Contacted': 'bg-neutral-100 text-neutral-700 border-neutral-200',
+      'Replied: Interested': 'bg-blue-50 text-blue-700 border-blue-200',
+      'Replied: Not Interested': 'bg-neutral-100 text-neutral-500 border-neutral-200',
+      'On Hold': 'bg-amber-50 text-amber-800 border-amber-200',
+      'Bad: Bad Person': 'bg-rose-50 text-rose-700 border-rose-200',
+      'Bad: Bad Portfolio': 'bg-orange-50 text-orange-700 border-orange-200',
+      'Denied': 'bg-neutral-900 text-white border-neutral-900',
+      'Approved': 'bg-emerald-600 text-white border-emerald-600'
+    };
+
+    const STAGE_ORDER = [
+      'Contacted', 
+      'Replied: Interested', 
+      'Replied: Not Interested', 
+      'On Hold', 
+      'Bad: Bad Person', 
+      'Bad: Bad Portfolio', 
+      'Denied', 
+      'Approved'
+    ];
+
+    let sessionRole = 'admin'; // 'admin' | 'pm'
+    let sessionPMId = null;
+    const ADMIN_CODE = 'sande';
+
+    // ---- PM abuse detection: rapid-fire actions (e.g. a stolen code being spammed/scripted)
+    // get the session killed AND the code burned immediately, not just signed out. ----
+    let pmActionTimestamps = [];
+    const PM_SPAM_WINDOW_MS = 5000;
+    const PM_SPAM_THRESHOLD = 25;
+
+    function checkPMSpam() {
+      if (sessionRole !== 'pm') return;
+      const now = Date.now();
+      pmActionTimestamps.push(now);
+      pmActionTimestamps = pmActionTimestamps.filter(t => now - t < PM_SPAM_WINDOW_MS);
+      if (pmActionTimestamps.length > PM_SPAM_THRESHOLD) {
+        const me = profiles.find(p => p.id === sessionPMId);
+        pmActionTimestamps = [];
+        if (me) revokePMAccess(me.id, 'Unusual activity detected — access revoked automatically', true);
+        signOut();
+        showToast('Unusual activity detected on this account. It was signed out and the access code was revoked for security — ask the admin for a new one.', { duration: 12000 });
+      }
+    }
+    document.addEventListener('click', checkPMSpam, true);
+    document.addEventListener('keydown', checkPMSpam, true);
+
+    // Best-effort deterrents only — see note in chat: no website can actually block a
+    // screenshot, screen recording, or a phone camera pointed at the monitor. These just
+    // make casual copy/paste, saving, and printing less convenient for a PM session.
+    document.addEventListener('contextmenu', (e) => { if (sessionRole === 'pm') e.preventDefault(); });
+    document.addEventListener('copy', (e) => { if (sessionRole === 'pm') e.preventDefault(); });
+    document.addEventListener('cut', (e) => { if (sessionRole === 'pm') e.preventDefault(); });
+    document.addEventListener('selectstart', (e) => { if (sessionRole === 'pm') e.preventDefault(); });
+    document.addEventListener('dragstart', (e) => { if (sessionRole === 'pm') e.preventDefault(); });
+
+    document.addEventListener('keydown', (e) => {
+      if (sessionRole !== 'pm') return;
+      // Block common devtools / view-source / save-page shortcuts. Weak deterrent —
+      // browsers can still open devtools via the menu regardless of this.
+      const blockedCombo = (e.key === 'F12') ||
+        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) ||
+        (e.ctrlKey && ['U', 'S', 'P'].includes(e.key.toUpperCase()));
+      if (blockedCombo) e.preventDefault();
+      // Print Screen can't be blocked, but try to clear the clipboard right after in case
+      // the OS tool copied an image there (only helps against clipboard-based snip tools).
+      if (e.key === 'PrintScreen') {
+        setTimeout(() => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('').catch(() => {}); }, 50);
+      }
+    });
+
+    function checkAccessCode() {
+      const code = document.getElementById('gateCode').value;
+      const btn = document.getElementById('gateSubmit');
+      if (code === '1234') {
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function verifyAccessCode() {
+      const code = document.getElementById('gateCode').value;
+      if (code === '1234') {
+        document.getElementById('authStep1').classList.add('hidden');
+        document.getElementById('authStep2').classList.remove('hidden');
+        setTimeout(() => { const el = document.getElementById('gateUserCode'); if (el) el.focus(); }, 50);
+      }
+    }
+
+    function clearGateError() {
+      const err = document.getElementById('gateError');
+      if (err) err.classList.add('hidden');
+    }
+
+    let failedCodeAttempts = 0;
+    let codeLockoutUntil = 0;
+
+    function verifyUserCode() {
+      if (Date.now() < codeLockoutUntil) {
+        const err = document.getElementById('gateError');
+        if (err) {
+          err.textContent = `Too many attempts. Try again in ${Math.ceil((codeLockoutUntil - Date.now()) / 1000)}s.`;
+          err.classList.remove('hidden');
+        }
+        return;
+      }
+
+      const raw = normalizeCodeInput(document.getElementById('gateUserCode').value);
+
+      if (raw === normalizeCodeInput(ADMIN_CODE)) {
+        failedCodeAttempts = 0;
+        sessionRole = 'admin';
+        sessionPMId = null;
+        document.getElementById('authGate').classList.add('hidden');
+        applySessionRestrictions();
+        initTimerSystem();
+        return;
+      }
+
+      const matchedPM = profiles.find(p =>
+        p.pmAccess && p.pmAccess.status === 'Active' && p.pmAccess.code && normalizeCodeInput(p.pmAccess.code) === raw
+      );
+
+      if (matchedPM) {
+        failedCodeAttempts = 0;
+        sessionRole = 'pm';
+        sessionPMId = matchedPM.id;
+        matchedPM.pmAccess.lastSignIn = Date.now();
+        logActivity(matchedPM.id, matchedPM.name, 'PM signed in');
+        save();
+        document.getElementById('authGate').classList.add('hidden');
+        applySessionRestrictions();
+        initTimerSystem();
+        return;
+      }
+
+      failedCodeAttempts++;
+      const err = document.getElementById('gateError');
+      if (failedCodeAttempts >= 5) {
+        codeLockoutUntil = Date.now() + 30000;
+        if (err) {
+          err.textContent = 'Too many failed attempts. Locked for 30 seconds.';
+          err.classList.remove('hidden');
+        }
+        failedCodeAttempts = 0;
+      } else if (err) {
+        err.textContent = "That code wasn't recognized. Check it and try again.";
+        err.classList.remove('hidden');
+      }
+    }
+
+    function applySessionRestrictions() {
+      const indicator = document.getElementById('sessionIndicator');
+      if (indicator) {
+        if (sessionRole === 'pm') {
+          const me = profiles.find(p => p.id === sessionPMId);
+          indicator.textContent = me ? `PM: ${me.name}` : 'PM';
+        } else {
+          indicator.textContent = 'Admin';
+        }
+      }
+      document.body.classList.toggle('pm-restricted', sessionRole === 'pm');
+      switchView(sessionRole === 'pm' ? 'jobs' : 'outreach');
+    }
+
+    function signOut() {
+      if (liveClockInterval) clearInterval(liveClockInterval);
+      if (sessionCheckInterval) clearInterval(sessionCheckInterval);
+      sessionRole = 'admin';
+      sessionPMId = null;
+      sessionStartedAt = null;
+      document.body.classList.remove('pm-restricted');
+      const indicator = document.getElementById('sessionIndicator');
+      if (indicator) indicator.textContent = 'Admin';
+      document.getElementById('gateCode').value = '';
+      document.getElementById('gateUserCode').value = '';
+      document.getElementById('gateSubmit').classList.add('hidden');
+      document.getElementById('authStep2').classList.add('hidden');
+      document.getElementById('authStep1').classList.remove('hidden');
+      clearGateError();
+      document.getElementById('authGate').classList.remove('hidden');
+      setTimeout(() => { const el = document.getElementById('gateCode'); if (el) el.focus(); }, 50);
+    }
+
+    let sessionCheckInterval = null;
+    let lastActivityTimestamp = Date.now();
+    let sessionStartedAt = null;
+    const INACTIVITY_LOCK_MS = 15 * 60 * 1000; // 15 minutes
+    const MAX_SESSION_DURATION_MS = 8 * 60 * 60 * 1000; // 8 hours, even if active the whole time
+
+    function markActivity() {
+      lastActivityTimestamp = Date.now();
+    }
+
+    function initTimerSystem() {
+      if (liveClockInterval) clearInterval(liveClockInterval);
+      liveClockInterval = setInterval(() => {
+        updateLiveClocks();
+      }, 1000);
+
+      // Timestamps are always computed from real elapsed time (Date.now() - timerStartedTimestamp),
+      // so nothing "pauses" while the tab is backgrounded — but force an immediate refresh the
+      // moment the tab regains focus so the display catches up instantly instead of waiting a tick.
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          updateLiveClocks();
+          if (currentView === 'outreach') render();
+        }
+      });
+
+      // Re-check the live session every few seconds. If a PM's access was revoked or their
+      // code was regenerated (e.g. an admin kicked them) on this same device, sign them out
+      // immediately rather than letting an already-open tab keep working.
+      lastActivityTimestamp = Date.now();
+      sessionStartedAt = Date.now();
+      ['click', 'keydown', 'mousemove', 'scroll'].forEach(evt => document.addEventListener(evt, markActivity, { passive: true }));
+
+      if (sessionCheckInterval) clearInterval(sessionCheckInterval);
+      sessionCheckInterval = setInterval(() => {
+        if (document.getElementById('authGate').classList.contains('hidden')) {
+          if (Date.now() - lastActivityTimestamp > INACTIVITY_LOCK_MS) {
+            signOut();
+            showToast('Signed out after 15 minutes of inactivity.', { duration: 6000 });
+            return;
+          }
+          if (sessionStartedAt && Date.now() - sessionStartedAt > MAX_SESSION_DURATION_MS) {
+            signOut();
+            showToast('Signed out after 8 hours — please sign in again.', { duration: 6000 });
+            return;
+          }
+          if (sessionRole === 'pm') {
+            const me = profiles.find(p => p.id === sessionPMId);
+            if (!me || !me.pmAccess || me.pmAccess.status !== 'Active' || !me.roles.includes('Project Manager')) {
+              signOut();
+              showToast('Your access was revoked. You have been signed out.', { duration: 8000 });
+            }
+          }
+        }
+      }, 4000);
+    }
+
+    function save() {
+      localStorage.setItem('dl_corp_db_v4', JSON.stringify(profiles));
+    }
+
+    function saveJobs() {
+      localStorage.setItem('dl_jobs_v1', JSON.stringify(jobs));
+    }
+
+    function saveActivityLog() {
+      localStorage.setItem('dl_activity_log_v1', JSON.stringify(activityLog));
+    }
+
+    function dismissToast(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.transition = 'opacity 200ms ease-out, transform 200ms ease-out';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(4px)';
+      setTimeout(() => { const e = document.getElementById(id); if (e) e.remove(); }, 200);
+    }
+
+    function showToast(message, opts = {}) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const id = 'toast-' + Date.now() + Math.random().toString(36).slice(2, 6);
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = 'bg-neutral-900 text-white rounded-xl shadow-xl p-4 text-xs animate-in fade-in slide-in-from-bottom-2 duration-200';
+      el.innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <p class="font-medium leading-relaxed">${message}</p>
+          <button onclick="dismissToast('${id}')" class="text-white/50 hover:text-white font-bold shrink-0">×</button>
+        </div>
+      `;
+      container.appendChild(el);
+      setTimeout(() => dismissToast(id), opts.duration || 8000);
+    }
+
+    function logActivity(profileId, profileName, message) {
+      activityLog.unshift({
+        id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+        timestamp: Date.now(),
+        profileId,
+        profileName,
+        message
+      });
+      saveActivityLog();
+    }
+
+    function touchProfile(p) {
+      p.lastActivity = Date.now();
+    }
+
+    function levenshtein(a, b) {
+      a = a.toLowerCase(); b = b.toLowerCase();
+      const m = a.length, n = b.length;
+      const dp = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          if (a[i-1] === b[j-1]) dp[i][j] = dp[i-1][j-1];
+          else dp[i][j] = 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function findPossibleDuplicates(name, username) {
+      return profiles.filter(p => {
+        const nameClose = p.name && levenshtein(p.name, name) <= 2;
+        const userClose = p.username && levenshtein(p.username, username) <= 2;
+        return nameClose || userClose;
+      });
+    }
+
+    function timeAgo(ts) {
+      if (!ts) return 'Unknown';
+      const diff = Date.now() - ts;
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return 'Just now';
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      return `${days}d ago`;
+    }
+
+    function formatDuration(ms) {
+      const hrs = ms / 3600000;
+      if (hrs < 1) return Math.max(1, Math.round(ms / 60000)) + 'm';
+      if (hrs < 48) return hrs.toFixed(1) + 'h';
+      return (hrs / 24).toFixed(1) + 'd';
+    }
+
+    function toggleOnboardingRole(role) {
+      const idx = selectedOnboardingRoles.indexOf(role);
+      if (idx > -1) {
+        selectedOnboardingRoles.splice(idx, 1);
+      } else {
+        selectedOnboardingRoles.push(role);
+      }
+      document.querySelectorAll(`[data-onb-role]`).forEach(btn => {
+        const r = btn.getAttribute('data-onb-role');
+        if (selectedOnboardingRoles.includes(r)) {
+          btn.className = "px-2.5 py-1.5 border rounded-md text-xs font-semibold transition bg-neutral-900 border-neutral-900 text-white font-bold shadow-sm";
+        } else {
+          btn.className = "px-2.5 py-1.5 border rounded-md text-xs font-semibold transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+        }
+      });
+    }
+
+    function toggleRoleInCreation(role) {
+      const idx = selectedCreationRoles.indexOf(role);
+      if (idx > -1) {
+        selectedCreationRoles.splice(idx, 1);
+      } else {
+        selectedCreationRoles.push(role);
+      }
+
+      const container = document.getElementById('creation-roles-matrix');
+      container.querySelectorAll('button').forEach(btn => {
+        const r = btn.getAttribute('data-role');
+        if (selectedCreationRoles.includes(r)) {
+          btn.className = "px-2.5 py-1.5 border rounded-md font-bold text-xs transition bg-neutral-900 border-neutral-900 text-white shadow-sm";
+        } else {
+          btn.className = "px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100";
+        }
+      });
+    }
+
+    function renderCreationSkillTypeMatrix() {
+      const container = document.getElementById('creation-skilltype-matrix');
+      if (!container) return;
+      container.innerHTML = DEV_SKILL_TYPES.map(st => {
+        const isActive = selectedCreationSkillTypes.includes(st);
+        const style = isActive
+          ? "bg-neutral-900 border-neutral-900 text-white font-bold shadow-sm"
+          : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100";
+        return `<button type="button" onclick="toggleSkillTypeInCreation('${st}')" data-skilltype="${st}" class="px-2.5 py-1.5 border rounded-md text-xs transition ${style}">${st}</button>`;
+      }).join('');
+    }
+
+    function toggleSkillTypeInCreation(skillType) {
+      const idx = selectedCreationSkillTypes.indexOf(skillType);
+      if (idx > -1) {
+        selectedCreationSkillTypes.splice(idx, 1);
+      } else {
+        selectedCreationSkillTypes.push(skillType);
+      }
+      renderCreationSkillTypeMatrix();
+    }
+
+    function toggleRoleInDetails(id, role) {
+      const p = profiles.find(x => x.id === id);
+      if (p) {
+        if (!p.roles) p.roles = p.role ? [p.role] : ['Developer'];
+        const idx = p.roles.indexOf(role);
+        if (idx > -1) {
+          if (p.roles.length <= 1) return alert("Profile must remain assigned to at least one position.");
+
+          // Warn if they're still assigned to jobs under the role being removed —
+          // job assignments don't auto-update, so this can silently orphan a mismatch.
+          if (role === 'Developer' || role === 'Project Manager') {
+            const affectedJobs = jobs.filter(j =>
+              role === 'Developer' ? j.assignedDevIds.includes(id) : j.assignedPMIds.includes(id)
+            );
+            if (affectedJobs.length > 0) {
+              const jobList = affectedJobs.map(j => j.title).join(', ');
+              showToast(`${p.name} is still assigned as ${role === 'Developer' ? 'a Developer' : 'a PM'} on ${affectedJobs.length} job${affectedJobs.length === 1 ? '' : 's'}: <strong>${jobList}</strong>. Removing the role doesn't remove them from those jobs — go remove them there manually if needed.`, { duration: 12000 });
+            }
+          }
+
+          p.roles.splice(idx, 1);
+          logActivity(p.id, p.name, `Role removed: ${role}`);
+
+          if (role === 'Project Manager' && p.pmAccess && p.pmAccess.status === 'Active') {
+            revokePMAccess(id, 'Project Manager role removed', true);
+            showToast(`${p.name}'s PM access was revoked immediately because the Project Manager role was removed.`, { duration: 8000 });
+          }
+        } else {
+          p.roles.push(role);
+          logActivity(p.id, p.name, `Role added: ${role}`);
+        }
+        touchProfile(p);
+        save();
+        render();
+        viewDetails(id);
+      }
+    }
+
+    function toggleSkillTypeInDetails(id, skillType) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      if (!p.skillTypes) p.skillTypes = [];
+      const idx = p.skillTypes.indexOf(skillType);
+      if (idx > -1) {
+        p.skillTypes.splice(idx, 1);
+        logActivity(p.id, p.name, `Skill type removed: ${skillType}`);
+      } else {
+        p.skillTypes.push(skillType);
+        logActivity(p.id, p.name, `Skill type added: ${skillType}`);
+      }
+      touchProfile(p);
+      save();
+      viewDetails(id);
+    }
+
+    function toggleGroupCollapse(groupKey) {
+      collapsedGroups[groupKey] = !collapsedGroups[groupKey];
+      render();
+    }
+
+    function switchView(view) {
+      if (sessionRole === 'pm' && view !== 'jobs') view = 'jobs';
+
+      currentView = view;
+      currentFilter = 'All';
+      selectedProfileId = null;
+      selectedJobId = null;
+      resetGroupLimits();
+      closeDetailPanel();
+      const cardsContainer = document.getElementById('cards-container');
+      if (cardsContainer) cardsContainer.scrollTo({ top: 0, behavior: 'smooth' });
+
+      ['outreach', 'team', 'jobs', 'overview', 'activity', 'archive'].forEach(v => {
+        const btn = document.getElementById(`nav-${v}`);
+        if (!btn) return;
+        if (sessionRole === 'pm' && v !== 'jobs') { btn.style.display = 'none'; return; }
+        btn.style.display = '';
+        if (v === view) {
+          btn.className = "px-4 py-1.5 bg-white text-neutral-900 rounded-lg text-xs font-bold transition shadow-xs border border-neutral-200/40";
+        } else {
+          btn.className = "px-4 py-1.5 text-neutral-500 hover:text-neutral-900 rounded-lg text-xs font-semibold transition";
+        }
+      });
+
+      const subNav = document.getElementById('sub-nav');
+      const createProfileBtn = document.getElementById('createProfileBtn');
+      const createJobBtn = document.getElementById('createJobBtn');
+      const exportBtn = document.getElementById('exportCsvBtn');
+      const isPM = sessionRole === 'pm';
+
+      if (view === 'overview' || view === 'activity' || view === 'archive') {
+        document.getElementById('header-actions').style.display = 'none';
+      } else {
+        document.getElementById('header-actions').style.display = 'flex';
+      }
+
+      if (view === 'outreach' || view === 'team' || view === 'jobs') {
+        subNav.style.display = 'flex';
+      } else {
+        subNav.style.display = 'none';
+      }
+
+      const searchBar = document.getElementById('searchBar');
+      if (searchBar) {
+        searchBar.value = '';
+        searchBar.placeholder = view === 'jobs' ? 'Search jobs, clients...' : 'Search records, skills...';
+      }
+
+      if (createProfileBtn) createProfileBtn.style.display = (!isPM && view === 'outreach') ? 'block' : 'none';
+      if (createJobBtn) createJobBtn.style.display = (!isPM && view === 'jobs') ? 'block' : 'none';
+      if (exportBtn) exportBtn.style.display = (!isPM && (view === 'outreach' || view === 'team')) ? 'block' : 'none';
+
+      const backupBtn = document.getElementById('backupBtn');
+      const restoreBtn = document.getElementById('restoreBtnLabel');
+      if (backupBtn) backupBtn.style.display = isPM ? 'none' : '';
+      if (restoreBtn) restoreBtn.style.display = isPM ? 'none' : '';
+
+      const quickAdd = document.getElementById('quickAddContainer');
+      if (quickAdd) quickAdd.style.display = isPM ? 'none' : '';
+
+      render();
+    }
+
+    function openDetailPanel(widthPx) {
+      const panel = document.getElementById('detail-panel');
+      if (!panel) return;
+      panel.style.width = widthPx + 'px';
+      panel.style.padding = '24px';
+      panel.style.opacity = '1';
+      panel.style.pointerEvents = 'auto';
+    }
+
+    function closeDetailPanel() {
+      const panel = document.getElementById('detail-panel');
+      if (!panel) return;
+      panel.style.width = '0px';
+      panel.style.padding = '0px';
+      panel.style.opacity = '0';
+      panel.style.pointerEvents = 'none';
+    }
+
+    function toggleQuickAdd() {
+      document.getElementById('quickAddMenu').classList.toggle('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('quickAddMenu');
+      const trigger = e.target.closest('[onclick="toggleQuickAdd()"]');
+      if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && !trigger) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    function quickAddAction(type) {
+      document.getElementById('quickAddMenu').classList.add('hidden');
+      if (type === 'profile') {
+        openModal('createModal');
+      } else if (type === 'job') {
+        openCreateJobModal();
+      }
+    }
+
+    function openModal(id) {
+      selectedCreationRoles = [];
+      selectedCreationSkillTypes = [];
+      const container = document.getElementById('creation-roles-matrix');
+      if (container) {
+        container.querySelectorAll('button').forEach(btn => {
+          btn.className = "px-2.5 py-1.5 border rounded-md font-medium text-xs transition bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100";
+        });
+      }
+      renderCreationSkillTypeMatrix();
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'createModal') {
+        const nameField = document.getElementById('new-discord-name');
+        if (nameField) setTimeout(() => nameField.focus(), 50);
+      }
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function changeStage(id, nextStage) {
+      const profile = profiles.find(p => p.id === id);
+      if (profile && !profile.isTeam) {
+        const currentIdx = STAGE_ORDER.indexOf(profile.status);
+        const nextIdx = STAGE_ORDER.indexOf(nextStage);
+
+        if (nextIdx < currentIdx) {
+          return alert(`Cannot move backward from '${profile.status}' to '${nextStage}'.`);
+        }
+
+        const prevStatus = profile.status;
+        profile.status = nextStage;
+        if (nextStage === 'Replied: Not Interested') profile.doNotContact = true;
+        if (!profile.stageHistory) profile.stageHistory = [];
+        profile.stageHistory.push({ stage: nextStage, enteredAt: Date.now() });
+        touchProfile(profile);
+        logActivity(profile.id, profile.name, `Stage changed: ${prevStatus} → ${nextStage}`);
+        save();
+        render();
+        viewDetails(id);
+      }
+    }
+
+    const REAPPLICABLE_STATUSES = ['Denied', 'Bad: Bad Person', 'Bad: Bad Portfolio', 'Replied: Not Interested'];
+
+    function reapplyProfile(id) {
+      const profile = profiles.find(p => p.id === id);
+      if (!profile || profile.isTeam) return;
+
+      const prevStatus = profile.status;
+      profile.status = 'Contacted';
+      profile.doNotContact = false;
+      profile.timerStartedTimestamp = Date.now();
+      profile.reapplyCount = (profile.reapplyCount || 0) + 1;
+      if (!profile.stageHistory) profile.stageHistory = [];
+      profile.stageHistory.push({ stage: 'Contacted', enteredAt: Date.now() });
+      touchProfile(profile);
+      logActivity(profile.id, profile.name, `Reapplied to pipeline (attempt #${profile.reapplyCount + 1}) — was previously "${prevStatus}"`);
+      save();
+      render();
+      viewDetails(id);
+      showToast(`${profile.name} moved back to Contacted and the response timer restarted.`, { duration: 5000 });
+    }
+
+    function updateProfileIdentity(id, field, value) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      const trimmed = value.trim();
+
+      if (field === 'name') {
+        if (!trimmed) return alert('Discord Name cannot be empty.');
+        p.name = trimmed;
+        logActivity(p.id, p.name, 'Discord Name updated');
+      } else if (field === 'username') {
+        if (!trimmed) return alert('Discord Username cannot be empty.');
+        const taken = profiles.some(x => x.id !== id && x.username && x.username.toLowerCase() === trimmed.toLowerCase());
+        if (taken) return alert('Another profile already uses that Discord Username.');
+        p.username = trimmed;
+        p.discord = trimmed;
+        logActivity(p.id, p.name, 'Discord Username updated');
+      }
+
+      touchProfile(p);
+      save();
+      render();
+      viewDetails(id);
+    }
+
+    function updateTeamField(id, field, value) {
+      const p = profiles.find(x => x.id === id);
+      if (p && p.isTeam) {
+        if (!p.application) p.application = {};
+        p.application[field] = value;
+        touchProfile(p);
+        save();
+      }
+    }
+
+    function updateTeamSkills(id, value) {
+      const p = profiles.find(x => x.id === id);
+      if (p) {
+        p.skills = value.split(',').map(s => s.trim()).filter(s => s.length > 0);
+        touchProfile(p);
+        logActivity(p.id, p.name, 'Skills updated');
+        save();
+        render();
+      }
+    }
+
+    function saveNotes(id, text) {
+      const profile = profiles.find(p => p.id === id);
+      if (profile) { profile.notes = text; touchProfile(profile); save(); }
+    }
+
+    function setPriority(id, level) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      p.priority = level;
+      logActivity(p.id, p.name, `Priority set: ${level}`);
+      touchProfile(p);
+      save();
+      render();
+      viewDetails(id);
+    }
+
+    function setAvailability(id, value) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      p.availability = value;
+      logActivity(p.id, p.name, `Availability set: ${value}`);
+      touchProfile(p);
+      save();
+      render();
+      viewDetails(id);
+    }
+
+    function generateRandomCode(length) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I to avoid confusion
+      let out = '';
+      for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function formatCodeGrouped(raw) {
+      return raw.match(/.{1,4}/g).join('-');
+    }
+
+    function normalizeCodeInput(str) {
+      return (str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function generatePMJoinCode(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      if (!p.roles.includes('Project Manager')) return alert('This profile must have the Project Manager role to generate a code.');
+      p.pmAccess = { status: 'Active', code: formatCodeGrouped(generateRandomCode(8)), codeGeneratedAt: Date.now(), activatedAt: Date.now(), revokedAt: null, revokedReason: null, lastSignIn: p.pmAccess ? p.pmAccess.lastSignIn : null };
+      logActivity(p.id, p.name, 'PM access code generated');
+      touchProfile(p);
+      save();
+      render();
+      viewDetails(id);
+      showToast(`Access code generated for ${p.name}. Send it to them — they'll enter it as "Your Code" after the site access code to sign in.`, { duration: 8000 });
+    }
+
+    function regeneratePMCode(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p || !p.pmAccess || p.pmAccess.status !== 'Active') return;
+      p.pmAccess.code = formatCodeGrouped(generateRandomCode(8));
+      logActivity(p.id, p.name, 'PM access code regenerated');
+      touchProfile(p);
+      save();
+      render();
+      viewDetails(id);
+      showToast(`${p.name}'s access code was regenerated — their old code no longer works.`, { duration: 6000 });
+    }
+
+    function revokePMAccess(id, reason, silent) {
+      const p = profiles.find(x => x.id === id);
+      if (!p || !p.pmAccess) return;
+      if (p.pmAccess.status === 'Inactive' || p.pmAccess.status === 'Revoked') return;
+      p.pmAccess.status = 'Revoked';
+      p.pmAccess.code = null;
+      p.pmAccess.revokedAt = Date.now();
+      p.pmAccess.revokedReason = reason || 'Manually revoked';
+      logActivity(p.id, p.name, `PM access revoked (${reason || 'manual'})`);
+      touchProfile(p);
+      save();
+      if (!silent) {
+        render();
+        viewDetails(id);
+        showToast(`${p.name}'s PM access was revoked.`, { duration: 6000 });
+      }
+    }
+
+    function setRating(id, value) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      p.rating = (p.rating === value) ? 0 : value;
+      logActivity(p.id, p.name, `Rating set: ${p.rating}/5`);
+      touchProfile(p);
+      save();
+      viewDetails(id);
+    }
+
+    function addPerformanceEntry(id) {
+      const textarea = document.getElementById(`perf-input-${id}`);
+      const val = textarea.value.trim();
+      if (!val) return;
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      if (!p.performanceLog) p.performanceLog = [];
+      p.performanceLog.unshift({ date: Date.now(), text: val });
+      logActivity(p.id, p.name, 'Performance entry added');
+      touchProfile(p);
+      save();
+      textarea.value = '';
+      viewDetails(id);
+    }
+
+    function submitApplication(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+
+      if (selectedOnboardingRoles.length > 0) {
+        p.roles = [...selectedOnboardingRoles];
+        logActivity(p.id, p.name, `Roles set at onboarding: ${p.roles.join(', ')}`);
+      }
+
+      const skillsInput = document.getElementById('app-skills').value.trim();
+      if (skillsInput) {
+        p.skills = skillsInput.split(',').map(s => s.trim()).filter(s => s.length > 0);
+        logActivity(p.id, p.name, 'Skills set at onboarding');
+      }
+
+      p.application = {
+        timezone: document.getElementById('app-timezone').value || 'Unspecified',
+        paymentMethod: document.getElementById('app-pay-method').value || 'Unspecified',
+        paypalPrice: document.getElementById('app-pp-price').value || 'N/A',
+        robuxPrice: document.getElementById('app-rbx-price').value || 'N/A',
+        paypalLink: document.getElementById('app-pp-link').value || 'N/A',
+        portfolioLink: document.getElementById('app-portfolio').value || 'N/A',
+        discordUser: document.getElementById('app-disc-user').value || p.discord,
+        discordId: document.getElementById('app-disc-id').value || 'N/A',
+        robloxUser: document.getElementById('app-rblx-user').value || 'N/A',
+        robloxId: document.getElementById('app-rblx-id').value || 'N/A',
+        styleSpecialty: document.getElementById('app-style').value || 'Generalist',
+        hoursPerWeek: document.getElementById('app-hours').value || 'Variable',
+        completionTime: document.getElementById('app-completion').value || 'Variable',
+        aboutMe: document.getElementById('app-about').value || 'No bio provided.',
+        assignedGroupTeam: p.roles[0] || 'Developer'
+      };
+
+      p.isTeam = true;
+      touchProfile(p);
+      logActivity(p.id, p.name, 'Moved to team roster');
+      save();
+      closeDetailPanel();
+      selectedProfileId = null;
+      render();
+    }
+
+    function calculateClockMetrics(startedTime, currentStatus) {
+      if (currentStatus !== 'Contacted' || !startedTime) return null;
+      const targetDuration = 24 * 60 * 60 * 1000;
+      const timePassed = Date.now() - startedTime;
+      const timeRemaining = targetDuration - timePassed;
+
+      if (timeRemaining <= 0) {
+        return { display: "Overdue", overdue: true };
+      }
+
+      const totalSecs = Math.floor(timeRemaining / 1000);
+      const hours = Math.floor(totalSecs / 3600);
+      const mins = Math.floor((totalSecs % 3600) / 60);
+      const secs = totalSecs % 60;
+
+      const pad = (n) => String(n).padStart(2, '0');
+      return {
+        display: `${pad(hours)}:${pad(mins)}:${pad(secs)}`,
+        overdue: false
+      };
+    }
+
+    function updateLiveClocks() {
+      profiles.forEach(p => {
+        const clockEl = document.getElementById(`live-timer-${p.id}`);
+        const cardEl = document.getElementById(`card-${p.id}`);
+        if (clockEl) {
+          const metrics = calculateClockMetrics(p.timerStartedTimestamp, p.status);
+          if (metrics) {
+            clockEl.innerText = metrics.display;
+            if (metrics.overdue) {
+              clockEl.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-neutral-900 text-white border border-neutral-900";
+              if (cardEl && !cardEl.className.includes('border-2')) {
+                cardEl.className = cardEl.className.replace(/border(?!-2)\s|border\s/, 'border-2 ').replace('border-neutral-200', 'border-neutral-900');
+              }
+            }
+          } else {
+            clockEl.remove();
+          }
+        }
+      });
+    }
+
+    function backupData() {
+      const payload = { profiles, jobs, activityLog, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `devlink_backup_${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      lastBackupTimestamp = Date.now();
+      localStorage.setItem('dl_last_backup_ts', String(lastBackupTimestamp));
+      renderRemindersBanner();
+    }
+
+    function dismissRemindersBanner() {
+      remindersDismissed = true;
+      renderRemindersBanner();
+    }
+
+    const BACKUP_REMINDER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+    function renderRemindersBanner() {
+      const target = document.getElementById('global-banner');
+      if (!target) return;
+
+      if (remindersDismissed) {
+        target.innerHTML = '';
+        return;
+      }
+
+      const isPM = sessionRole === 'pm';
+      const myJobs = isPM ? jobs.filter(j => j.assignedPMIds.includes(sessionPMId) || j.assignedDevIds.includes(sessionPMId)) : jobs;
+
+      const overdueTimers = isPM ? 0 : profiles.filter(p => !p.isTeam && !p.archived && calculateClockMetrics(p.timerStartedTimestamp, p.status) && calculateClockMetrics(p.timerStartedTimestamp, p.status).overdue).length;
+
+      const activeJobs = myJobs.filter(j => j.progressStatus !== 'Finished' && j.progressStatus !== 'Paid' && j.progressStatus !== 'Cancelled');
+      const overdueJobs = activeJobs.filter(j => { const d = jobDeadlineInfo(j); return d && d.overdue; }).length;
+      const dueSoonJobs = activeJobs.filter(j => { const d = jobDeadlineInfo(j); return d && d.soon && !d.overdue; }).length;
+
+      const backupDue = !isPM && (!lastBackupTimestamp || (Date.now() - lastBackupTimestamp) > BACKUP_REMINDER_INTERVAL_MS);
+
+      const mismatchCount = isPM ? 0 : jobs.reduce((count, j) => {
+        const pmMismatches = j.assignedPMIds.filter(id => { const p = profiles.find(x => x.id === id); return p && !(p.roles || []).includes('Project Manager'); }).length;
+        const devMismatches = j.assignedDevIds.filter(id => { const p = profiles.find(x => x.id === id); return p && !(p.roles || []).includes('Developer'); }).length;
+        return count + pmMismatches + devMismatches;
+      }, 0);
+
+      const messages = [];
+      if (overdueTimers > 0) messages.push(`${overdueTimers} candidate${overdueTimers === 1 ? '' : 's'} overdue on the 24h response timer`);
+      if (overdueJobs > 0) messages.push(`${overdueJobs} job${overdueJobs === 1 ? '' : 's'} past deadline`);
+      if (dueSoonJobs > 0) messages.push(`${dueSoonJobs} job${dueSoonJobs === 1 ? '' : 's'} due soon`);
+      if (mismatchCount > 0) messages.push(`${mismatchCount} job assignment${mismatchCount === 1 ? '' : 's'} no longer match the person's current role`);
+      if (backupDue) messages.push(lastBackupTimestamp ? "it's been over a week since your last backup" : "you haven't backed up your data yet");
+
+      if (messages.length === 0) {
+        target.innerHTML = '';
+        return;
+      }
+
+      target.innerHTML = `
+        <div class="px-6 py-2.5 bg-neutral-900 text-white flex items-center justify-between gap-4 text-xs shrink-0">
+          <span class="font-medium">${messages.join(' · ')}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            ${backupDue ? `<button onclick="backupData()" class="px-3 py-1.5 bg-white text-neutral-900 rounded-md text-[10px] font-bold uppercase hover:bg-neutral-100 transition">Backup Now</button>` : ''}
+            <button onclick="dismissRemindersBanner()" class="px-2 py-1.5 text-white/60 hover:text-white text-[10px] font-bold uppercase transition">Dismiss</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleRestoreFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.profiles) throw new Error('Invalid backup file.');
+          const proceed = confirm(`This will replace all current data with the backup (${parsed.profiles.length} profiles${parsed.jobs ? `, ${parsed.jobs.length} jobs` : ''}). Continue?`);
+          if (!proceed) return;
+          profiles = (parsed.profiles || []).map(normalizeProfile);
+          jobs = (parsed.jobs || []).map(normalizeJob);
+          activityLog = parsed.activityLog || [];
+          save();
+          saveJobs();
+          saveActivityLog();
+          render();
+          alert('Restore complete.');
+        } catch (err) {
+          alert('Could not read backup file. Make sure it is a valid DevLink backup JSON.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function csvEscape(val) {
+      if (val === null || val === undefined) return '""';
+      const str = String(val);
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+
+    function exportToCSV() {
+      let dataset = profiles.filter(p => !p.archived && (currentView === 'outreach' ? !p.isTeam : p.isTeam));
+      if (dataset.length === 0) return alert('No data available to export.');
+
+      const headers = [
+        'ID', 'Name', 'Username', 'Discord Handle', 'Roles', 'Skills', 'Status', 'Priority',
+        'Pinned', 'Is Team Member', 'Date Logged', 'Created', 'Last Activity', 'Note', 'Rating',
+        'Performance Log', 'Stage History',
+        'App: Timezone', 'App: Payment Method', 'App: PayPal Rate', 'App: Robux Rate',
+        'App: PayPal Link', 'App: Portfolio Link', 'App: Discord Username', 'App: Discord ID',
+        'App: Roblox Username', 'App: Roblox ID', 'App: Specialty', 'App: Hours Per Week',
+        'App: Avg Turnaround', 'App: About', 'App: Assigned Team'
+      ];
+
+      const rows = dataset.map(p => {
+        const app = p.application || {};
+        const perfLog = (p.performanceLog || []).map(e => `${new Date(e.date).toLocaleDateString()}: ${e.text}`).join(' | ');
+        const stageHist = (p.stageHistory || []).map(s => `${s.stage} @ ${new Date(s.enteredAt).toLocaleString()}`).join(' | ');
+
+        return [
+          p.id,
+          p.name,
+          p.username,
+          p.discord,
+          (p.roles || []).join(' | '),
+          (p.skills || []).join(' | '),
+          p.status,
+          p.priority || 'Normal',
+          p.pinned ? 'Yes' : 'No',
+          p.isTeam ? 'Yes' : 'No',
+          p.dateContacted,
+          p.timestamp ? new Date(p.timestamp).toLocaleString() : '',
+          p.lastActivity ? new Date(p.lastActivity).toLocaleString() : '',
+          p.notes || '',
+          p.rating || 0,
+          perfLog,
+          stageHist,
+          app.timezone || '',
+          app.paymentMethod || '',
+          app.paypalPrice || '',
+          app.robuxPrice || '',
+          app.paypalLink || '',
+          app.portfolioLink || '',
+          app.discordUser || '',
+          app.discordId || '',
+          app.robloxUser || '',
+          app.robloxId || '',
+          app.styleSpecialty || '',
+          app.hoursPerWeek || '',
+          app.completionTime || '',
+          app.aboutMe || '',
+          app.assignedGroupTeam || ''
+        ].map(csvEscape).join(',');
+      });
+
+      const csvContent = [headers.map(csvEscape).join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `devlink_${currentView}_export.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function expandGroup(groupKey) {
+      groupLimits[groupKey] = (groupLimits[groupKey] || PAGE_SIZE) + PAGE_SIZE;
+      render();
+    }
+
+    function createProfile() {
+      try {
+        const name = document.getElementById('new-discord-name').value.trim();
+        const username = document.getElementById('new-discord-username').value.trim();
+        const skillsInput = document.getElementById('new-skills').value.trim();
+
+        if (!name) return alert('Please enter a Discord Name before saving.');
+        if (!username) return alert('Please enter a Discord Username before saving.');
+        if (selectedCreationRoles.length === 0) return alert('Please select at least one role before saving.');
+
+        if (profiles.some(p => p.username && p.username.toLowerCase() === username.toLowerCase())) {
+          return alert('A profile with that username already exists.');
+        }
+
+        const dupes = findPossibleDuplicates(name, username);
+        if (dupes.length > 0) {
+          const names = dupes.slice(0, 3).map(d => `${d.name || d.username} (@${d.username || 'unknown'})`).join(', ');
+          const proceed = confirm(`Possible duplicate detected: ${names}. Create this profile anyway?`);
+          if (!proceed) return;
+        }
+
+        const skills = skillsInput ? skillsInput.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
+        const roles = [...selectedCreationRoles];
+        const skillTypes = [...selectedCreationSkillTypes];
+
+        const newProfile = {
+          id: generateUniqueId(),
+          name,
+          username,
+          discord: username,
+          skills,
+          skillTypes,
+          roles,
+          status: 'Contacted',
+          priority: 'Normal',
+          pinned: false,
+          isTeam: false,
+          timestamp: Date.now(),
+          lastActivity: Date.now(),
+          dateContacted: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          timerStartedTimestamp: Date.now(),
+          stageHistory: [{ stage: 'Contacted', enteredAt: Date.now() }],
+          notes: '',
+          rating: 0,
+          performanceLog: [],
+          application: {}
+        };
+
+        profiles.unshift(newProfile);
+        save();
+        logActivity(newProfile.id, newProfile.name, 'Profile created in outreach pipeline');
+        closeModal('createModal');
+
+        document.getElementById('new-discord-name').value = '';
+        document.getElementById('new-discord-username').value = '';
+        document.getElementById('new-skills').value = '';
+        selectedCreationRoles = [];
+        selectedCreationSkillTypes = [];
+
+        render();
+      } catch (err) {
+        console.error('Failed to create profile:', err);
+        alert('Something went wrong while creating this profile. Please check the fields and try again.');
+      }
+    }
+
+    function generateUniqueId() {
+      let id;
+      do {
+        id = 'DL-' + Math.floor(100000 + Math.random() * 900000);
+      } while (profiles.some(p => p.id === id));
+      return id;
+    }
+
+    function togglePin(id, event) {
+      if (event) event.stopPropagation();
+      const p = profiles.find(x => x.id === id);
+      if (p) {
+        p.pinned = !p.pinned;
+        save();
+        render();
+      }
+    }
+
+    let confirmingRemovalId = null;
+
+    function requestRemoveFromTeam(id) {
+      confirmingRemovalId = id;
+      viewDetails(id);
+    }
+
+    function cancelRemoveFromTeam() {
+      confirmingRemovalId = null;
+      if (selectedProfileId) viewDetails(selectedProfileId);
+    }
+
+    function removeFromTeam(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      const hadActivePMAccess = p.pmAccess && p.pmAccess.status === 'Active';
+      if (hadActivePMAccess) revokePMAccess(id, 'Removed from team', true);
+      p.archived = true;
+      p.archivedAt = Date.now();
+      touchProfile(p);
+      logActivity(p.id, p.name, 'Removed from team and archived');
+      save();
+      confirmingRemovalId = null;
+      closeDetailPanel();
+      selectedProfileId = null;
+      render();
+      showToast(hadActivePMAccess
+        ? `${p.name} moved to the Archive and their PM access was revoked immediately.`
+        : `${p.name} moved to the Archive. You can restore them anytime from the Archive tab.`);
+    }
+
+    function restoreFromArchive(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      p.archived = false;
+      touchProfile(p);
+      logActivity(p.id, p.name, 'Restored to team from archive');
+      save();
+      render();
+      showToast(`${p.name} restored to the team.`, { duration: 5000 });
+    }
+
+    function renderArchivePage(target) {
+      const archived = profiles.filter(p => p.archived);
+
+      const rows = archived.map(p => `
+        <div class="bg-white border border-neutral-200/70 rounded-xl p-4 flex items-center justify-between shadow-xs">
+          <div class="flex items-center space-x-3.5 min-w-0">
+            <div class="w-10 h-10 shrink-0 rounded-xl bg-neutral-100 text-neutral-500 border border-neutral-200/60 flex items-center justify-center font-bold text-sm">
+              ${p.name.substring(0,2).toUpperCase()}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+                <h3 class="font-bold text-sm text-neutral-700 truncate">${p.name}</h3>
+                <span class="text-xs text-neutral-400">@${p.username}</span>
+                <div class="flex flex-wrap gap-1 ml-1">
+                  ${(p.roles || []).map(r => `<span class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 text-neutral-500 rounded text-[9px] font-bold uppercase tracking-wide">${r}</span>`).join('')}
+                </div>
+              </div>
+              <p class="text-xs text-neutral-400 mt-1">Archived ${timeAgo(p.archivedAt || p.lastActivity)}</p>
+            </div>
+          </div>
+          <button onclick="restoreFromArchive('${p.id}')" class="px-3.5 py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition shrink-0">Restore to Team</button>
+        </div>
+      `).join('');
+
+      target.innerHTML = `
+        <div class="max-w-3xl space-y-3">
+          <h2 class="text-xs font-bold tracking-wider text-neutral-400 uppercase mb-1">Archive (${archived.length})</h2>
+          <p class="text-[10px] text-neutral-400 mb-4">Former team members removed from the roster. Restore them anytime, or leave them here.</p>
+          ${rows || '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">Nothing archived yet. Removing someone from the team sends them here.</p>'}
+        </div>
+      `;
+    }
+
+    // ---------- JOBS ----------
+
+    function generateUniqueJobId() {
+      let id;
+      do {
+        id = 'JOB-' + Math.floor(100000 + Math.random() * 900000);
+      } while (jobs.some(j => j.id === id));
+      return id;
+    }
+
+    let stagedNewJobImages = [];
+
+    function openCreateJobModal() {
+      stagedNewJobImages = [];
+      renderNewJobImagePreview();
+      document.getElementById('createJobModal').classList.remove('hidden');
+      setTimeout(() => { const el = document.getElementById('new-job-title'); if (el) el.focus(); }, 50);
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleNewJobImageUpload(event) {
+      const files = Array.from(event.target.files || []);
+      for (const file of files) {
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          stagedNewJobImages.push(dataUrl);
+        } catch (err) {
+          console.error('Failed to read image:', err);
+        }
+      }
+      event.target.value = '';
+      renderNewJobImagePreview();
+    }
+
+    function removeStagedNewJobImage(index) {
+      stagedNewJobImages.splice(index, 1);
+      renderNewJobImagePreview();
+    }
+
+    function renderNewJobImagePreview() {
+      const container = document.getElementById('new-job-image-preview');
+      if (!container) return;
+      container.innerHTML = stagedNewJobImages.map((src, i) => `
+        <div class="relative w-16 h-16">
+          <img src="${src}" class="w-16 h-16 object-cover rounded-lg border border-neutral-200">
+          <button type="button" onclick="removeStagedNewJobImage(${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-neutral-900 text-white rounded-full flex items-center justify-center shadow-sm">${trashIcon('w-2.5 h-2.5')}</button>
+        </div>
+      `).join('');
+    }
+
+    function openImageLightbox(src) {
+      document.getElementById('imageLightboxImg').src = src;
+      const lb = document.getElementById('imageLightbox');
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+    }
+
+    function closeImageLightbox() {
+      const lb = document.getElementById('imageLightbox');
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+      document.getElementById('imageLightboxImg').src = '';
+    }
+
+    async function handleJobImageUpload(event, jobId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      const files = Array.from(event.target.files || []);
+      for (const file of files) {
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          job.images.push(dataUrl);
+        } catch (err) {
+          console.error('Failed to read image:', err);
+        }
+      }
+      event.target.value = '';
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function removeJobImage(jobId, index) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      job.images.splice(index, 1);
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function formatFileSize(bytes) {
+      if (!bytes) return '0 KB';
+      if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    async function handleJobFileUpload(event, jobId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      const files = Array.from(event.target.files || []);
+      if (!job.files) job.files = [];
+      for (const file of files) {
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          job.files.push({ name: file.name, size: file.size, type: file.type, dataUrl });
+        } catch (err) {
+          console.error('Failed to read file:', err);
+        }
+      }
+      event.target.value = '';
+      touchJob(job);
+      saveJobs();
+      logActivity(job.id, job.title, `Attached ${files.length} file${files.length === 1 ? '' : 's'}`);
+      viewJobDetails(jobId);
+    }
+
+    function removeJobFile(jobId, index) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job || !job.files) return;
+      job.files.splice(index, 1);
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function createJob() {
+      try {
+        const title = document.getElementById('new-job-title').value.trim();
+        const description = document.getElementById('new-job-description').value.trim();
+        const price = document.getElementById('new-job-price').value.trim();
+        const deadline = document.getElementById('new-job-deadline').value;
+        const clientName = document.getElementById('new-job-client-name').value.trim();
+        const clientUsername = document.getElementById('new-job-client-username').value.trim();
+
+        if (!title) return alert('Please enter a job title before saving.');
+        if (!clientName || !clientUsername) return alert('Please enter the client\'s Discord name and username.');
+
+        const createdAt = Date.now();
+        const newJob = {
+          id: generateUniqueJobId(),
+          title, description, images: [...stagedNewJobImages], price, deadline, clientName, clientUsername,
+          assignedPMIds: [],
+          assignedDevIds: [],
+          status: 'Open',
+          progressStatus: 'Not Started',
+          progressHistory: [{ status: 'Not Started', enteredAt: createdAt }],
+          files: [],
+          notes: '',
+          devTasks: {},
+          createdAt,
+          lastActivity: createdAt
+        };
+
+        jobs.unshift(newJob);
+        saveJobs();
+        logActivity(newJob.id, newJob.title, 'Job created');
+        closeModal('createJobModal');
+
+        document.getElementById('new-job-title').value = '';
+        document.getElementById('new-job-description').value = '';
+        document.getElementById('new-job-price').value = '';
+        document.getElementById('new-job-deadline').value = '';
+        document.getElementById('new-job-client-name').value = '';
+        document.getElementById('new-job-client-username').value = '';
+        stagedNewJobImages = [];
+        renderNewJobImagePreview();
+
+        render();
+      } catch (err) {
+        console.error('Failed to create job:', err);
+        alert('Something went wrong while creating this job. Please check the fields and try again.');
+      }
+    }
+
+    function requestDeleteJob(id) {
+      confirmingJobDeleteId = id;
+      viewJobDetails(id);
+    }
+
+    function cancelDeleteJob() {
+      confirmingJobDeleteId = null;
+      if (selectedJobId) viewJobDetails(selectedJobId);
+    }
+
+    function deleteJob(id) {
+      const job = jobs.find(j => j.id === id);
+      const title = job ? job.title : 'Job';
+      jobs = jobs.filter(j => j.id !== id);
+      saveJobs();
+      confirmingJobDeleteId = null;
+      selectedJobId = null;
+      closeDetailPanel();
+      render();
+      showToast(`"${title}" was deleted.`, { duration: 5000 });
+    }
+
+    function jobDeadlineInfo(job) {
+      if (!job.deadline) return null;
+      const deadlineDate = new Date(job.deadline + 'T23:59:59');
+      const diff = deadlineDate.getTime() - Date.now();
+      const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+      if (days < 0) return { label: `Overdue by ${Math.abs(days)}d`, overdue: true };
+      if (days === 0) return { label: 'Due today', overdue: false, soon: true };
+      return { label: `${days}d left`, overdue: false, soon: days <= 3 };
+    }
+
+    function touchJob(j) { j.lastActivity = Date.now(); }
+
+    function updateJobField(id, field, value) {
+      const job = jobs.find(j => j.id === id);
+      if (!job) return;
+      if (field === 'images') {
+        job.images = value ? value.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
+      } else {
+        job[field] = value;
+      }
+      touchJob(job);
+      saveJobs();
+      logActivity(job.id, job.title, `Updated ${field}`);
+      if (field === 'title') render();
+    }
+
+    function saveJobNotes(id, value) {
+      const job = jobs.find(j => j.id === id);
+      if (!job) return;
+      job.notes = value;
+      touchJob(job);
+      saveJobs();
+    }
+
+    function setJobStatus(id, status) {
+      const job = jobs.find(j => j.id === id);
+      if (!job) return;
+      const prev = job.progressStatus;
+      job.progressStatus = status;
+      if (!job.progressHistory) job.progressHistory = [];
+      job.progressHistory.push({ status, enteredAt: Date.now() });
+      touchJob(job);
+      logActivity(job.id, job.title, `Progress status: ${prev} → ${status}`);
+      saveJobs();
+      viewJobDetails(id);
+    }
+
+    function addDevTask(jobId, profileId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      if (!job.devTasks) job.devTasks = {};
+      if (!job.devTasks[profileId]) job.devTasks[profileId] = [];
+      job.devTasks[profileId].push({ id: 'T-' + Math.random().toString(36).slice(2, 8), text: '', completed: false });
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function updateDevTaskText(jobId, profileId, taskId, value) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job || !job.devTasks || !job.devTasks[profileId]) return;
+      const task = job.devTasks[profileId].find(t => t.id === taskId);
+      if (task) task.text = value;
+      touchJob(job);
+      saveJobs();
+    }
+
+    function toggleDevTaskComplete(jobId, profileId, taskId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job || !job.devTasks || !job.devTasks[profileId]) return;
+      const task = job.devTasks[profileId].find(t => t.id === taskId);
+      if (task) task.completed = !task.completed;
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function deleteDevTask(jobId, profileId, taskId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job || !job.devTasks || !job.devTasks[profileId]) return;
+      job.devTasks[profileId] = job.devTasks[profileId].filter(t => t.id !== taskId);
+      touchJob(job);
+      saveJobs();
+      viewJobDetails(jobId);
+    }
+
+    function goToProfileFromJob(profileId) {
+      const p = profiles.find(x => x.id === profileId);
+      if (!p) return;
+      switchView(p.archived ? 'archive' : (p.isTeam ? 'team' : 'outreach'));
+      if (!p.archived) viewDetails(p.id);
+    }
+
+    function personChip(p, job) {
+      const showTask = job && p.__roleType === 'Developer';
+      const tasks = showTask ? ((job.devTasks && job.devTasks[p.id]) || []) : [];
+      const completedCount = tasks.filter(t => t.completed).length;
+      const roleMismatch = p.roles && !p.roles.includes(p.__roleType);
+
+      const taskRows = tasks.map(t => `
+        <div class="flex items-center space-x-1.5">
+          <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDevTaskComplete('${p.__jobId}', '${p.id}', '${t.id}')" class="w-3.5 h-3.5 accent-green-600 shrink-0">
+          <input type="text" value="${(t.text || '').replace(/"/g, '&quot;')}" onchange="updateDevTaskText('${p.__jobId}', '${p.id}', '${t.id}', this.value)" placeholder="Task description..." class="flex-1 min-w-0 border border-neutral-200 rounded-md px-2 py-1 text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900 ${t.completed ? 'line-through text-neutral-400' : 'text-neutral-800'}">
+          <button onclick="deleteDevTask('${p.__jobId}', '${p.id}', '${t.id}')" class="text-neutral-300 hover:text-neutral-900 px-1 shrink-0 transition">${trashIcon('w-3.5 h-3.5')}</button>
+        </div>
+      `).join('');
+
+      const canManageThis = sessionRole === 'admin' || (sessionRole === 'pm' && p.__roleType === 'Developer');
+
+      return `
+        <div class="bg-neutral-50 border ${roleMismatch ? 'border-neutral-900' : 'border-neutral-200'} rounded-lg px-2.5 py-2">
+          <div class="flex items-center justify-between">
+            <div ${sessionRole === 'admin' ? `onclick="goToProfileFromJob('${p.id}')"` : ''} class="flex items-center space-x-2 min-w-0 ${sessionRole === 'admin' ? 'cursor-pointer group' : ''} flex-1">
+              <div class="w-7 h-7 shrink-0 rounded-lg bg-white border border-neutral-200 flex items-center justify-center font-bold text-[10px] text-neutral-600 ${sessionRole === 'admin' ? 'group-hover:border-neutral-400' : ''} transition">${p.name.substring(0,2).toUpperCase()}</div>
+              <span class="text-xs font-semibold text-neutral-800 truncate ${sessionRole === 'admin' ? 'group-hover:underline' : ''}">${p.name}</span>
+              ${showTask && tasks.length ? `<span class="text-[9px] font-bold text-neutral-400 shrink-0">${completedCount}/${tasks.length}</span>` : ''}
+            </div>
+            ${canManageThis ? `<button onclick="event.stopPropagation(); removePersonFromJob('${p.__jobId}', '${p.id}', '${p.__roleType}')" class="text-neutral-400 hover:text-neutral-900 px-1 shrink-0 transition">${trashIcon('w-3.5 h-3.5')}</button>` : ''}
+          </div>
+          ${roleMismatch ? `<p class="text-[9px] font-bold uppercase tracking-wide text-neutral-900 bg-neutral-100 border border-neutral-200 rounded px-1.5 py-1 mt-1.5">No longer has the ${p.__roleType} role — assignment kept, but may need review</p>` : ''}
+          ${showTask ? `
+            <div class="mt-2 space-y-1.5">
+              ${taskRows}
+            </div>
+            <button onclick="addDevTask('${p.__jobId}', '${p.id}')" class="w-full mt-1.5 py-1 border border-dashed border-neutral-300 text-neutral-500 hover:text-neutral-900 hover:border-neutral-400 rounded-md text-[10px] font-bold uppercase tracking-wide transition">+ Add Task</button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+
+    function removePersonFromJob(jobId, profileId, roleType) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      if (roleType === 'Project Manager') {
+        job.assignedPMIds = job.assignedPMIds.filter(id => id !== profileId);
+      } else {
+        job.assignedDevIds = job.assignedDevIds.filter(id => id !== profileId);
+      }
+      saveJobs();
+      const p = profiles.find(x => x.id === profileId);
+      if (p) logActivity(p.id, p.name, `Removed from job: ${job.title}`);
+      viewJobDetails(jobId);
+      if (selectedProfileId === profileId) viewDetails(profileId);
+    }
+
+    let assignPickerSkillFilter = null;
+
+    function openAssignPickerForJob(jobId, roleType) {
+      assignPickerContext = { mode: 'peopleForJob', jobId, roleType };
+      assignPickerSkillFilter = null;
+      document.getElementById('assign-picker-title').innerText = `Add ${roleType === 'Project Manager' ? 'Project Manager' : 'Developer'}`;
+      document.getElementById('assign-picker-search').value = '';
+      document.getElementById('assignPickerModal').classList.remove('hidden');
+      renderAssignPickerSkillFilters();
+      renderAssignPickerList();
+    }
+
+    function openAssignPickerForProfile(profileId) {
+      assignPickerContext = { mode: 'jobsForPerson', profileId };
+      assignPickerSkillFilter = null;
+      document.getElementById('assign-picker-title').innerText = 'Add to Job';
+      document.getElementById('assign-picker-search').value = '';
+      document.getElementById('assignPickerModal').classList.remove('hidden');
+      document.getElementById('assign-picker-skilltype-filters').innerHTML = '';
+      renderAssignPickerList();
+    }
+
+    function renderAssignPickerSkillFilters() {
+      const container = document.getElementById('assign-picker-skilltype-filters');
+      if (!container) return;
+      if (!assignPickerContext || assignPickerContext.mode !== 'peopleForJob' || assignPickerContext.roleType !== 'Developer') {
+        container.innerHTML = '';
+        return;
+      }
+      container.innerHTML = DEV_SKILL_TYPES.map(st => {
+        const active = assignPickerSkillFilter === st;
+        return `<button onclick="setAssignPickerSkillFilter('${st}')" class="px-2 py-1 text-[10px] rounded-md font-semibold border transition ${active ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50'}">${st}</button>`;
+      }).join('');
+    }
+
+    function setAssignPickerSkillFilter(skillType) {
+      assignPickerSkillFilter = (assignPickerSkillFilter === skillType) ? null : skillType;
+      renderAssignPickerSkillFilters();
+      renderAssignPickerList();
+    }
+
+    function closeAssignPicker() {
+      document.getElementById('assignPickerModal').classList.add('hidden');
+      if (assignPickerContext && assignPickerContext.mode === 'peopleForJob') {
+        viewJobDetails(assignPickerContext.jobId);
+      } else if (assignPickerContext && assignPickerContext.mode === 'jobsForPerson') {
+        if (selectedProfileId) viewDetails(selectedProfileId);
+      }
+      assignPickerContext = null;
+      assignPickerSkillFilter = null;
+    }
+
+    function renderAssignPickerList() {
+      if (!assignPickerContext) return;
+      const search = document.getElementById('assign-picker-search').value.toLowerCase();
+      const list = document.getElementById('assign-picker-list');
+
+      if (assignPickerContext.mode === 'peopleForJob') {
+        const { jobId, roleType } = assignPickerContext;
+        const job = jobs.find(j => j.id === jobId);
+        if (!job) return;
+        const assignedIds = roleType === 'Project Manager' ? job.assignedPMIds : job.assignedDevIds;
+        let candidates = profiles.filter(p => p.isTeam && !p.archived && (p.roles || []).includes(roleType) && !assignedIds.includes(p.id));
+        if (search) candidates = candidates.filter(p => p.name.toLowerCase().includes(search) || p.username.toLowerCase().includes(search) || (p.skills || []).some(s => s.toLowerCase().includes(search)));
+        if (assignPickerSkillFilter) candidates = candidates.filter(p => (p.skillTypes || []).includes(assignPickerSkillFilter));
+        candidates.sort((a, b) => a.name.localeCompare(b.name));
+
+        list.innerHTML = candidates.length ? candidates.map(p => `
+          <div class="bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center space-x-2 min-w-0">
+                <div class="w-8 h-8 shrink-0 rounded-lg bg-white border border-neutral-200 flex items-center justify-center font-bold text-[10px] text-neutral-600">${p.name.substring(0,2).toUpperCase()}</div>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-neutral-800 truncate">${p.name}</p>
+                  <p class="text-[10px] text-neutral-400 truncate">@${p.username}${p.rating > 0 ? ` · ${p.rating}/5` : ''}${p.availability && p.availability !== 'Available' ? ` · ${p.availability}` : ''}</p>
+                </div>
+              </div>
+              <button onclick="addPersonToJob('${jobId}', '${p.id}', '${roleType}')" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase shrink-0">+ Add</button>
+            </div>
+            ${(p.skillTypes && p.skillTypes.length) || (p.skills && p.skills.length) ? `
+              <div class="flex flex-wrap gap-1 mt-1.5 pl-10">
+                ${(p.skillTypes || []).map(st => `<span class="px-1.5 py-0.5 bg-neutral-900 text-white rounded text-[9px] font-bold">${st}</span>`).join('')}
+                ${(p.skills || []).slice(0, 4).map(s => `<span class="px-1.5 py-0.5 bg-white border border-neutral-200 text-neutral-500 rounded text-[9px]">${s}</span>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `).join('') : `<p class="text-xs text-neutral-400 text-center py-6">No eligible ${roleType === 'Project Manager' ? 'project managers' : 'developers'} found${assignPickerSkillFilter ? ` with ${assignPickerSkillFilter}` : ''}.</p>`;
+      } else if (assignPickerContext.mode === 'jobsForPerson') {
+        const p = profiles.find(x => x.id === assignPickerContext.profileId);
+        if (!p) return;
+        let candidates = jobs.filter(j => !j.assignedPMIds.includes(p.id) && !j.assignedDevIds.includes(p.id));
+        if (search) candidates = candidates.filter(j => j.title.toLowerCase().includes(search) || (j.clientName || '').toLowerCase().includes(search));
+        candidates.sort((a, b) => b.createdAt - a.createdAt);
+
+        list.innerHTML = candidates.length ? candidates.map(j => `
+          <div class="flex items-center justify-between bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-2">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-neutral-800 truncate">${j.title}</p>
+              <p class="text-[10px] text-neutral-400 truncate">${j.price || 'No price set'}${j.clientName ? ' · ' + j.clientName : ''}</p>
+            </div>
+            <button onclick="addProfileToJobFromPicker('${j.id}', '${p.id}')" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase shrink-0">+ Add</button>
+          </div>
+        `).join('') : `<p class="text-xs text-neutral-400 text-center py-6">No available jobs to add this person to.</p>`;
+      }
+    }
+
+    function addPersonToJob(jobId, profileId, roleType) {
+      const job = jobs.find(j => j.id === jobId);
+      const p = profiles.find(x => x.id === profileId);
+      if (!job || !p) return;
+      if (roleType === 'Project Manager') {
+        if (!job.assignedPMIds.includes(profileId)) job.assignedPMIds.push(profileId);
+      } else {
+        if (!job.assignedDevIds.includes(profileId)) job.assignedDevIds.push(profileId);
+      }
+      saveJobs();
+      logActivity(p.id, p.name, `Added to job: ${job.title}`);
+      renderAssignPickerList();
+    }
+
+    function addProfileToJobFromPicker(jobId, profileId) {
+      const job = jobs.find(j => j.id === jobId);
+      const p = profiles.find(x => x.id === profileId);
+      if (!job || !p) return;
+      const roles = p.roles || [];
+      let added = false;
+      if (roles.includes('Project Manager') && !job.assignedPMIds.includes(profileId)) {
+        job.assignedPMIds.push(profileId);
+        added = true;
+      }
+      if (roles.includes('Developer') && !job.assignedDevIds.includes(profileId)) {
+        job.assignedDevIds.push(profileId);
+        added = true;
+      }
+      if (!added && !job.assignedDevIds.includes(profileId)) {
+        // Fallback: profile has neither Developer nor Project Manager role explicitly, add as Developer
+        job.assignedDevIds.push(profileId);
+      }
+      saveJobs();
+      logActivity(p.id, p.name, `Added to job: ${job.title}`);
+      renderAssignPickerList();
+    }
+
+    function getJobsForProfile(profileId) {
+      return jobs.filter(j => j.assignedPMIds.includes(profileId) || j.assignedDevIds.includes(profileId));
+    }
+
+    function viewJobDetails(jobId) {
+      if (selectedJobId !== jobId) confirmingJobDeleteId = null;
+      selectedJobId = jobId;
+      selectedProfileId = null;
+      const job = jobs.find(j => j.id === jobId);
+      const panel = document.getElementById('detail-panel');
+      if (!job) return;
+
+      openDetailPanel(680);
+      render();
+
+      const pmProfiles = job.assignedPMIds.map(id => profiles.find(p => p.id === id)).filter(Boolean).map(p => ({ ...p, __jobId: job.id, __roleType: 'Project Manager' }));
+      const devProfiles = job.assignedDevIds.map(id => profiles.find(p => p.id === id)).filter(Boolean).map(p => ({ ...p, __jobId: job.id, __roleType: 'Developer' }));
+
+      const deadlineInfo = jobDeadlineInfo(job);
+      const deadlineBadge = deadlineInfo
+        ? `<span class="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide border shrink-0 ${deadlineInfo.overdue ? 'bg-neutral-900 text-white border-neutral-900' : (deadlineInfo.soon ? 'bg-neutral-100 text-neutral-900 border-neutral-300' : 'bg-neutral-50 text-neutral-500 border-neutral-200')}">${deadlineInfo.label}</span>`
+        : '';
+
+      const otherClientJobs = job.clientUsername
+        ? jobs.filter(j => j.id !== job.id && j.clientUsername && j.clientUsername.toLowerCase() === job.clientUsername.toLowerCase())
+        : [];
+      const clientHistoryHtml = otherClientJobs.length ? `
+        <div class="mb-5 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Client History (${otherClientJobs.length} other job${otherClientJobs.length === 1 ? '' : 's'})</label>
+          <div class="space-y-1.5">
+            ${otherClientJobs.map(j => `
+              <div onclick="viewJobDetails('${j.id}')" class="flex items-center justify-between bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 cursor-pointer hover:border-neutral-300 transition">
+                <div class="min-w-0">
+                  <p class="font-semibold text-neutral-800 truncate">${j.title}</p>
+                  <p class="text-[10px] text-neutral-400">${j.price || 'No price set'} · ${j.progressStatus}</p>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      const imagesHtml = `
+        <div class="mb-5">
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Images</label>
+            <div>
+              <input type="file" id="job-image-upload-${job.id}" accept="image/*" multiple class="hidden" onchange="handleJobImageUpload(event, '${job.id}')">
+              <button type="button" onclick="document.getElementById('job-image-upload-${job.id}').click()" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase">+ Attach</button>
+            </div>
+          </div>
+          ${(job.images || []).length ? `
+            <div class="flex gap-2 overflow-x-auto pb-1">
+              ${job.images.map((src, i) => `
+                <div class="relative w-28 h-28 shrink-0 group">
+                  <img src="${src}" onclick="openImageLightbox('${src.replace(/'/g, "\\'")}')" onerror="this.style.display='none'" class="w-28 h-28 object-cover rounded-lg border border-neutral-200 cursor-zoom-in hover:opacity-90 transition">
+                  <button onclick="removeJobImage('${job.id}', ${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-neutral-900 text-white rounded-full flex items-center justify-center shadow-sm">${trashIcon('w-2.5 h-2.5')}</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="text-xs text-neutral-400 italic p-4 border border-dashed border-neutral-200 rounded-xl text-center">No images attached yet.</p>'}
+        </div>
+      `;
+
+      const progressButtons = JOB_PROGRESS_STAGES.map(stage => {
+        const isCurrent = job.progressStatus === stage;
+        const style = isCurrent
+          ? "bg-neutral-900 text-white border-neutral-900 shadow-sm"
+          : "bg-white border-neutral-200 hover:bg-neutral-50 text-neutral-700 hover:border-neutral-300";
+        return `<button onclick="setJobStatus('${job.id}', '${stage}')" class="px-2.5 py-2 border rounded-xl font-semibold text-center text-xs transition ${style}">${stage}</button>`;
+      }).join('');
+
+      const allTasks = Object.values(job.devTasks || {}).flat();
+      const doneTasks = allTasks.filter(t => t.completed).length;
+      const taskProgressHtml = allTasks.length ? `
+        <div class="mb-5 text-xs">
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Task Completion</label>
+            <span class="font-bold text-neutral-900">${doneTasks}/${allTasks.length}</span>
+          </div>
+          <div class="w-full bg-neutral-100 rounded-full h-2 overflow-hidden">
+            <div class="bg-neutral-900 h-2 rounded-full transition-all duration-300" style="width: ${allTasks.length ? Math.round((doneTasks / allTasks.length) * 100) : 0}%"></div>
+          </div>
+        </div>
+      ` : '';
+
+      let html = `
+        <div class="flex justify-between items-start mb-4 pb-4 border-b border-neutral-200">
+          <div class="min-w-0 flex-1 mr-3">
+            <input type="text" value="${(job.title || '').replace(/"/g, '&quot;')}" onchange="updateJobField('${job.id}', 'title', this.value)" class="text-base font-bold tracking-tight text-neutral-900 w-full border-0 border-b border-transparent hover:border-neutral-200 focus:border-neutral-900 focus:outline-none bg-transparent -ml-0.5 px-0.5 py-0.5">
+            <p class="text-[10px] text-neutral-400 font-mono mt-0.5">ID: ${job.id}</p>
+            <p class="text-[10px] text-neutral-400 mt-0.5">Created ${timeAgo(job.createdAt)} · Updated ${timeAgo(job.lastActivity)}</p>
+          </div>
+          <button onclick="closeDetailPanel(); selectedJobId = null; render();" class="text-neutral-400 hover:text-neutral-900 font-bold text-xs uppercase tracking-wider transition bg-neutral-50 px-2.5 py-1.5 border border-neutral-200 rounded-lg shrink-0">Close</button>
+        </div>
+
+        ${imagesHtml}
+
+        <div class="mb-5 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Progress Status</label>
+          <div class="grid grid-cols-2 gap-1.5">${progressButtons}</div>
+        </div>
+
+        ${taskProgressHtml}
+
+        <div class="grid grid-cols-2 gap-2 mb-5 text-xs">
+          <div class="p-3 border border-neutral-200 bg-neutral-50 rounded-xl flex flex-col justify-between">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-1">Price</span>
+            <input type="text" value="${(job.price || '').replace(/"/g, '&quot;')}" onchange="updateJobField('${job.id}', 'price', this.value)" placeholder="Not set" class="w-full font-bold text-neutral-900 bg-transparent border-0 focus:outline-none focus:ring-0 p-0">
+          </div>
+          <div class="p-3 border border-neutral-200 bg-neutral-50 rounded-xl flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1">
+              <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Deadline</span>
+              ${deadlineBadge}
+            </div>
+            <input type="date" value="${job.deadline || ''}" onchange="updateJobField('${job.id}', 'deadline', this.value)" class="w-full font-bold text-neutral-900 bg-transparent border-0 focus:outline-none focus:ring-0 p-0 text-xs">
+          </div>
+        </div>
+
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl text-xs space-y-2">
+          <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Client</span>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" value="${(job.clientName || '').replace(/"/g, '&quot;')}" onchange="updateJobField('${job.id}', 'clientName', this.value)" placeholder="Client name" class="w-full font-bold text-neutral-900 bg-white border border-neutral-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+            <input type="text" value="${(job.clientUsername || '').replace(/"/g, '&quot;')}" onchange="updateJobField('${job.id}', 'clientUsername', this.value); viewJobDetails('${job.id}');" placeholder="Discord username" class="w-full text-neutral-600 bg-white border border-neutral-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+          </div>
+        </div>
+
+        ${clientHistoryHtml}
+
+        <div class="mb-5">
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Files</label>
+            <div>
+              <input type="file" id="job-file-upload-${job.id}" multiple class="hidden" onchange="handleJobFileUpload(event, '${job.id}')">
+              <button type="button" onclick="document.getElementById('job-file-upload-${job.id}').click()" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase">+ Attach</button>
+            </div>
+          </div>
+          ${(job.files || []).length ? `
+            <div class="space-y-1.5">
+              ${job.files.map((f, i) => `
+                <div class="flex items-center justify-between bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2">
+                  <a href="${f.dataUrl}" download="${f.name}" class="min-w-0 flex-1 text-xs font-semibold text-neutral-800 hover:text-neutral-900 hover:underline truncate">${f.name}</a>
+                  <span class="text-[10px] text-neutral-400 shrink-0 mx-2">${formatFileSize(f.size)}</span>
+                  <button onclick="removeJobFile('${job.id}', ${i})" class="text-neutral-400 hover:text-neutral-900 px-1 shrink-0 transition">${trashIcon('w-3.5 h-3.5')}</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="text-xs text-neutral-400 italic p-4 border border-dashed border-neutral-200 rounded-xl text-center">No files attached yet.</p>'}
+        </div>
+
+        <div class="mb-5 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Description</label>
+          <textarea onchange="updateJobField('${job.id}', 'description', this.value)" placeholder="What needs to be built, scope, requirements..." class="w-full text-neutral-700 leading-relaxed bg-neutral-50 border border-neutral-200 rounded-xl p-3 h-20 focus:outline-none focus:ring-2 focus:ring-neutral-900">${job.description || ''}</textarea>
+        </div>
+
+        <div class="mb-5 text-xs">
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Project Managers (${pmProfiles.length})</label>
+            ${sessionRole === 'admin' ? `<button onclick="openAssignPickerForJob('${job.id}', 'Project Manager')" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase">+ Add PM</button>` : ''}
+          </div>
+          <div class="space-y-1.5">
+            ${pmProfiles.length ? pmProfiles.map(p => personChip(p, job)).join('') : '<p class="text-neutral-400 italic">No project managers assigned yet.</p>'}
+          </div>
+        </div>
+
+        <div class="mb-5 text-xs">
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Developers (${devProfiles.length})</label>
+            <button onclick="openAssignPickerForJob('${job.id}', 'Developer')" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase">+ Add Developer</button>
+          </div>
+          <p class="text-[10px] text-neutral-400 mb-2">PMs and directors can set a specific task per developer below.</p>
+          <div class="space-y-1.5">
+            ${devProfiles.length ? devProfiles.map(p => personChip(p, job)).join('') : '<p class="text-neutral-400 italic">No developers assigned yet.</p>'}
+          </div>
+        </div>
+
+        <div class="mb-5 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Notes (saves automatically)</label>
+          <textarea oninput="saveJobNotes('${job.id}', this.value)" placeholder="Internal notes about this job — revisions, client feedback, anything worth remembering..." class="w-full border border-neutral-200 bg-neutral-50 rounded-xl p-3 h-24 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition font-medium">${job.notes || ''}</textarea>
+        </div>
+      `;
+
+      if (sessionRole === 'admin') {
+        if (confirmingJobDeleteId === job.id) {
+          html += `
+            <div class="border-t border-neutral-200 pt-5 mt-5">
+              <p class="text-xs font-bold text-neutral-800 text-center mb-1">Delete "${job.title}"?</p>
+              <p class="text-[10px] text-neutral-400 text-center mb-3">This permanently removes the job. This can't be undone.</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="cancelDeleteJob()" class="py-2.5 border border-neutral-300 text-neutral-600 rounded-xl text-xs font-semibold hover:bg-neutral-50 transition">Cancel</button>
+                <button onclick="deleteJob('${job.id}')" class="py-2.5 bg-neutral-900 text-white rounded-xl text-xs font-semibold hover:bg-neutral-800 transition flex items-center justify-center gap-1.5">${trashIcon('w-3.5 h-3.5')} Delete Job</button>
+              </div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="border-t border-neutral-200 pt-5 mt-5">
+              <button onclick="requestDeleteJob('${job.id}')" class="w-full py-2.5 border border-neutral-300 text-neutral-600 rounded-xl text-xs font-semibold hover:bg-neutral-900 hover:text-white hover:border-neutral-900 transition flex items-center justify-center gap-1.5">${trashIcon('w-3.5 h-3.5')} Delete Job</button>
+            </div>
+          `;
+        }
+      }
+
+      panel.innerHTML = html;
+    }
+
+    function generateJobCardHtml(job) {
+      const isSelected = selectedJobId === job.id;
+      const deadlineInfo = jobDeadlineInfo(job);
+      const deadlineBadge = deadlineInfo
+        ? `<span class="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide border shrink-0 ${deadlineInfo.overdue ? 'bg-neutral-900 text-white border-neutral-900' : (deadlineInfo.soon ? 'bg-neutral-100 text-neutral-900 border-neutral-300' : 'bg-neutral-50 text-neutral-500 border-neutral-200')}">${deadlineInfo.label}</span>`
+        : '';
+      const statusBadge = `<span class="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide border shrink-0 ${job.progressStatus === 'Paid' || job.progressStatus === 'Finished' ? 'bg-neutral-900 text-white border-neutral-900' : job.progressStatus === 'Cancelled' ? 'bg-white text-neutral-400 border-neutral-200 line-through' : 'bg-neutral-100 text-neutral-700 border-neutral-200'}">${job.progressStatus}</span>`;
+
+      const assignedPeople = [
+        ...job.assignedPMIds.map(id => profiles.find(p => p.id === id)).filter(Boolean),
+        ...job.assignedDevIds.map(id => profiles.find(p => p.id === id)).filter(Boolean)
+      ];
+      const shownPeople = assignedPeople.slice(0, 4);
+      const overflow = assignedPeople.length - shownPeople.length;
+
+      const avatarsHtml = shownPeople.map(p => `<div title="${p.name}" class="w-7 h-7 rounded-lg bg-neutral-100 border border-neutral-200 flex items-center justify-center font-bold text-[9px] text-neutral-600 -ml-1.5 first:ml-0">${p.name.substring(0,2).toUpperCase()}</div>`).join('')
+        + (overflow > 0 ? `<div class="w-7 h-7 rounded-lg bg-neutral-900 text-white flex items-center justify-center font-bold text-[9px] -ml-1.5">+${overflow}</div>` : '');
+
+      const allTasks = Object.values(job.devTasks || {}).flat();
+      const doneTasks = allTasks.filter(t => t.completed).length;
+      const taskSummary = allTasks.length ? `<span>•</span><span>${doneTasks}/${allTasks.length} tasks done</span>` : '';
+
+      return `
+        <div onclick="viewJobDetails('${job.id}')" class="bg-white border ${isSelected ? 'border-neutral-900 ring-1 ring-neutral-900' : 'border-neutral-200'} rounded-xl p-4 flex items-start justify-between gap-3 shadow-xs hover:shadow-md hover:border-neutral-300 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+              <h3 class="font-bold text-sm text-neutral-900 truncate">${job.title}</h3>
+              ${statusBadge}
+              ${deadlineBadge}
+            </div>
+            <div class="flex items-center text-xs text-neutral-400 space-x-2 mt-1.5 font-medium flex-wrap gap-y-1">
+              <span class="text-neutral-600 font-semibold">${job.price || 'No price set'}</span>
+              <span>•</span>
+              <span>Client: ${job.clientName || 'Unknown'}</span>
+              <span>•</span>
+              <span>${job.assignedPMIds.length} PM · ${job.assignedDevIds.length} Dev</span>
+              ${taskSummary}
+            </div>
+          </div>
+          <div class="flex items-center pt-0.5 shrink-0">
+            ${avatarsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderJobsPage(target) {
+      const search = (document.getElementById('searchBar') ? document.getElementById('searchBar').value : '').toLowerCase();
+      const sortVal = document.getElementById('sortBy') ? document.getElementById('sortBy').value : 'recent';
+
+      let dataset = sessionRole === 'pm'
+        ? jobs.filter(j => j.assignedPMIds.includes(sessionPMId) || j.assignedDevIds.includes(sessionPMId))
+        : [...jobs];
+
+      if (currentFilter !== 'All') {
+        dataset = dataset.filter(j => j.progressStatus === currentFilter);
+      }
+
+      if (search) {
+        dataset = dataset.filter(j =>
+          j.title.toLowerCase().includes(search) ||
+          (j.clientName || '').toLowerCase().includes(search) ||
+          (j.clientUsername || '').toLowerCase().includes(search)
+        );
+      }
+
+      if (sortVal === 'alpha') {
+        dataset.sort((a, b) => a.title.localeCompare(b.title));
+      } else if (sortVal === 'deadline') {
+        dataset.sort((a, b) => {
+          if (!a.deadline && !b.deadline) return 0;
+          if (!a.deadline) return 1;
+          if (!b.deadline) return -1;
+          return new Date(a.deadline) - new Date(b.deadline);
+        });
+      } else {
+        dataset.sort((a, b) => b.createdAt - a.createdAt);
+      }
+
+      renderFilterPills();
+
+      const scopedJobs = sessionRole === 'pm' ? dataset : jobs;
+      const totalJobs = sessionRole === 'pm' ? (jobs.filter(j => j.assignedPMIds.includes(sessionPMId) || j.assignedDevIds.includes(sessionPMId)).length) : jobs.length;
+      const activeJobs = scopedJobs.filter(j => j.progressStatus !== 'Finished' && j.progressStatus !== 'Paid' && j.progressStatus !== 'Cancelled').length;
+      const overdueJobs = scopedJobs.filter(j => { const d = jobDeadlineInfo(j); return d && d.overdue && j.progressStatus !== 'Finished' && j.progressStatus !== 'Paid' && j.progressStatus !== 'Cancelled'; }).length;
+      const paidJobs = scopedJobs.filter(j => j.progressStatus === 'Paid').length;
+
+      const statsBar = `
+        <div class="grid grid-cols-4 gap-3 mb-5">
+          <div class="p-3.5 border border-neutral-200 bg-white rounded-xl">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-1">Total Jobs</span>
+            <span class="text-lg font-black text-neutral-900">${totalJobs}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-white rounded-xl">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-1">Active</span>
+            <span class="text-lg font-black text-neutral-900">${activeJobs}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-white rounded-xl">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-1">Overdue</span>
+            <span class="text-lg font-black ${overdueJobs > 0 ? 'text-neutral-900' : 'text-neutral-300'}">${overdueJobs}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-white rounded-xl">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-1">Paid</span>
+            <span class="text-lg font-black text-neutral-900">${paidJobs}</span>
+          </div>
+        </div>
+      `;
+
+      const emptyStateHtml = sessionRole === 'pm'
+        ? '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">You\'re not assigned to any jobs yet.</p>'
+        : jobs.length === 0
+        ? '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No jobs yet — click "+ Create Job" above to add your first one.</p>'
+        : '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No jobs match your search or filter. Try clearing them.</p>';
+
+      target.innerHTML = `
+        <div class="max-w-4xl">
+          ${statsBar}
+          <div class="space-y-2">
+            ${dataset.length ? dataset.map(generateJobCardHtml).join('') : emptyStateHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- END JOBS ----------
+
+    function render() {
+      const container = document.getElementById('cards-container');
+      renderRemindersBanner();
+
+      if (currentView === 'overview') {
+        renderOverviewAnalytics(container);
+        return;
+      }
+
+      if (currentView === 'activity') {
+        renderActivityLog(container);
+        return;
+      }
+
+      if (currentView === 'archive') {
+        renderArchivePage(container);
+        return;
+      }
+
+      if (currentView === 'jobs') {
+        renderJobsPage(container);
+        return;
+      }
+
+      const search = document.getElementById('searchBar').value.toLowerCase();
+      const sortVal = document.getElementById('sortBy').value;
+      let dataset = profiles.filter(p => !p.archived && (currentView === 'outreach' ? !p.isTeam : p.isTeam));
+
+      dataset.forEach(p => {
+        if (!p.roles) p.roles = p.role ? [p.role] : ['Developer'];
+        if (!p.name) p.name = p.username;
+        if (p.priority === undefined) p.priority = 'Normal';
+        if (p.rating === undefined) p.rating = 0;
+        if (!p.performanceLog) p.performanceLog = [];
+      });
+
+      if (sortVal === 'alpha') {
+        dataset.sort((a, b) => a.name.localeCompare(b.name));
+      } else {
+        dataset.sort((a, b) => b.timestamp - a.timestamp);
+      }
+
+      dataset.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+
+      if (search) {
+        dataset = dataset.filter(p => p.name.toLowerCase().includes(search) || p.username.toLowerCase().includes(search) || p.skills.some(s => s.toLowerCase().includes(search)));
+      }
+
+      renderFilterPills();
+
+      const buildGroup = (groupKey, label, matched) => {
+        const isCollapsed = collapsedGroups[groupKey];
+        const limit = groupLimits[groupKey] || PAGE_SIZE;
+        const visible = isCollapsed ? [] : matched.slice(0, limit);
+        const remaining = matched.length - visible.length;
+        const chevron = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}"><polyline points="5 8 10 13 15 8"></polyline></svg>`;
+        let inner = `
+          <div class="mb-4 bg-white border border-neutral-200/60 rounded-xl p-4 shadow-xs">
+            <div onclick="toggleGroupCollapse('${groupKey}')" class="flex items-center justify-between pb-2 mb-2 text-[11px] font-bold tracking-wider text-neutral-400 uppercase cursor-pointer select-none hover:text-neutral-900 transition border-b border-neutral-100">
+              <div class="flex items-center text-xs font-bold text-neutral-500">
+                <span class="w-2 h-2 bg-neutral-400 rounded-full mr-2"></span> ${label} <span class="ml-1.5 px-1.5 py-0.5 bg-neutral-100 text-neutral-600 rounded text-[10px] font-bold">${matched.length}</span>
+              </div>
+              <span class="flex items-center justify-center w-6 h-6 rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900 transition">${chevron}</span>
+            </div>
+            <div class="${isCollapsed ? 'max-h-0 overflow-hidden' : 'space-y-2 mt-3'} transition-all duration-200">
+        `;
+        visible.forEach(p => { inner += generateCardHtml(p); });
+        inner += `</div>`;
+        if (!isCollapsed && remaining > 0) {
+          inner += `
+            <button onclick="expandGroup('${groupKey}')" class="w-full mt-3 py-2 text-xs font-semibold text-neutral-600 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 rounded-xl transition">
+              Show ${Math.min(remaining, PAGE_SIZE)} more (${remaining} remaining)
+            </button>
+          `;
+        }
+        inner += `</div>`;
+        return inner;
+      };
+
+      if (currentView === 'outreach') {
+        if (currentFilter !== 'All') dataset = dataset.filter(p => p.status === currentFilter);
+        let html = '';
+        STAGE_ORDER.forEach(st => {
+          const matched = dataset.filter(p => p.status === st);
+          if (matched.length === 0 && currentFilter !== 'All') return;
+          html += buildGroup('outreach:' + st, st, matched);
+        });
+        const outreachEmpty = profiles.filter(p => !p.isTeam && !p.archived).length === 0
+          ? '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No candidates yet — click "+ Create Profile" above to add your first one.</p>'
+          : '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No candidates match your search or filter. Try clearing them.</p>';
+        container.innerHTML = html || outreachEmpty;
+      } else {
+        if (currentFilter !== 'All') dataset = dataset.filter(p => p.roles.includes(currentFilter));
+        const teams = ['Developer', 'Agent', 'Project Manager', 'Moderator'];
+        let html = '';
+        teams.forEach(tm => {
+          const matched = dataset.filter(p => p.roles.includes(tm));
+          if (matched.length === 0 && currentFilter !== 'All') return;
+          html += buildGroup('team:' + tm, tm, matched);
+        });
+        const teamEmpty = profiles.filter(p => p.isTeam && !p.archived).length === 0
+          ? '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">Nobody\'s on the team yet — approve a candidate in Outreach to bring them onboard.</p>'
+          : '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No team members match your search or filter. Try clearing them.</p>';
+        container.innerHTML = html || teamEmpty;
+      }
+    }
+
+    function generateCardHtml(p) {
+      const timerMetrics = calculateClockMetrics(p.timerStartedTimestamp, p.status);
+      const isOverdue = timerMetrics && timerMetrics.overdue;
+      const isSelected = selectedProfileId === p.id;
+
+      let borderClasses = 'border-neutral-200/70';
+      let extraClasses = 'bg-white';
+      if (isOverdue) {
+        borderClasses = 'border-neutral-900';
+        extraClasses = 'bg-white border-2 shadow-sm';
+      } else if (isSelected) {
+        borderClasses = 'border-neutral-900 ring-2 ring-neutral-900/5 bg-neutral-50/30';
+      }
+
+      const badgeColor = statusColors[p.status] || 'bg-neutral-100 text-neutral-700';
+      const pinStyle = p.pinned ? 'text-amber-500 hover:text-amber-600' : 'text-neutral-300 hover:text-neutral-400';
+      const rolesArray = p.roles || [p.role || 'Developer'];
+
+      let clockBadgeHtml = '';
+      if (timerMetrics) {
+        const classes = timerMetrics.overdue
+          ? "bg-neutral-900 text-white border-neutral-900 font-bold"
+          : "bg-neutral-50 text-neutral-600 border-neutral-200 font-mono";
+        clockBadgeHtml = `<span id="live-timer-${p.id}" class="text-[10px] tracking-tight px-2 py-0.5 rounded border uppercase ${classes}">${timerMetrics.display}</span>`;
+      }
+
+      const priorityBadge = (p.priority === 'High')
+        ? `<span class="px-1.5 py-0.5 border border-neutral-900 text-neutral-900 rounded text-[9px] font-bold uppercase tracking-wide">High Priority</span>`
+        : '';
+
+      const availabilityBadge = (p.isTeam && p.availability && p.availability !== 'Available')
+        ? `<span class="px-1.5 py-0.5 border border-neutral-300 bg-white text-neutral-500 rounded text-[9px] font-bold uppercase tracking-wide">${p.availability}</span>`
+        : '';
+
+      const tenureChip = `<span class="text-neutral-400">${p.isTeam ? 'On team' : 'In pipeline'} ${formatDuration(Date.now() - p.timestamp)}</span>`;
+
+      const ratingHtml = (p.isTeam && p.rating > 0)
+        ? `<span class="flex items-center text-neutral-900 text-xs font-bold" title="${p.rating}/5 rating">${'★'.repeat(p.rating)}<span class="text-neutral-200">${'★'.repeat(5 - p.rating)}</span></span>`
+        : '';
+
+      return `
+        <div id="card-${p.id}" onclick="viewDetails('${p.id}')" class="border ${borderClasses} ${extraClasses} rounded-xl p-4 flex items-start justify-between gap-3 shadow-xs hover:shadow-md hover:border-neutral-300 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+          <div class="flex items-start space-x-3.5 min-w-0">
+            <div class="w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-200 text-neutral-700 border border-neutral-200/60 flex items-center justify-center font-black text-sm shadow-2xs">
+              ${p.name.substring(0,2).toUpperCase()}
+            </div>
+            <div class="min-w-0 pt-0.5">
+              <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+                <h3 class="font-bold text-sm text-neutral-900 truncate">${p.name}</h3>
+                <span class="text-xs text-neutral-400">@${p.username}</span>
+                <div class="flex flex-wrap gap-1 ml-1">
+                  ${rolesArray.map(r => `<span class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 text-neutral-600 rounded text-[9px] font-bold uppercase tracking-wide shrink-0">${r}</span>`).join('')}
+                  ${(p.skillTypes || []).map(st => `<span class="px-1.5 py-0.5 bg-neutral-900 text-white rounded text-[9px] font-bold shrink-0">${st}</span>`).join('')}
+                  ${priorityBadge}
+                  ${availabilityBadge}
+                </div>
+                ${ratingHtml}
+              </div>
+              <div class="flex items-center text-xs text-neutral-400 space-x-2 mt-1.5 flex-wrap gap-y-1 font-medium">
+                <span class="text-neutral-500">Discord: <span class="font-semibold text-neutral-700">${p.username}</span></span>
+                <span>•</span>
+                ${tenureChip}
+                <span>•</span>
+                <span>Updated ${timeAgo(p.lastActivity || p.timestamp)}</span>
+                ${p.doNotContact ? '• <span class="text-rose-600 font-bold tracking-tight text-[10px] bg-rose-50 px-1.5 py-0.5 border border-rose-100 rounded">DO NOT CONTACT</span>' : ''}
+                ${clockBadgeHtml ? '• ' + clockBadgeHtml : ''}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center space-x-4 shrink-0 pt-0.5">
+            <div class="flex flex-wrap gap-1 max-w-xs justify-end">
+              ${p.skills.slice(0, 3).map(s => `<span class="px-2 py-0.5 border border-neutral-100 bg-neutral-50 text-neutral-600 text-[10px] font-semibold rounded-md shadow-2xs">${s}</span>`).join('')}
+              ${p.skills.length > 3 ? `<span class="text-[10px] text-neutral-400 px-1 font-bold">+${p.skills.length - 3}</span>` : ''}
+            </div>
+            <span class="px-3 py-1 border text-[11px] font-bold rounded-full ${badgeColor} shadow-2xs shrink-0">${p.status}</span>
+            <button onclick="togglePin('${p.id}', event)" title="${p.pinned ? 'Unpin' : 'Pin'}" class="text-xl leading-none transition transform active:scale-95 shrink-0 ${pinStyle}">${p.pinned ? '★' : '☆'}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFilterPills() {
+      const container = document.getElementById('filter-pills');
+      const options = currentView === 'outreach'
+        ? ['All', ...STAGE_ORDER]
+        : currentView === 'jobs'
+        ? ['All', ...JOB_PROGRESS_STAGES]
+        : ['All', 'Developer', 'Agent', 'Project Manager', 'Moderator'];
+
+      container.innerHTML = options.map(opt => {
+        const active = currentFilter === opt;
+        return `
+          <button onclick="setFilter('${opt}')" class="px-3 py-1 text-xs rounded-xl font-semibold border transition-all duration-150 ${active ? 'bg-neutral-900 text-white border-neutral-900 shadow-sm' : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50 hover:text-neutral-900'}">
+            ${opt}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function setFilter(f) { currentFilter = f; resetGroupLimits(); render(); }
+
+    function createStageButton(profile, stageKey, customLabel = '') {
+      const currentIdx = STAGE_ORDER.indexOf(profile.status);
+      const buttonIdx = STAGE_ORDER.indexOf(stageKey);
+      const isCurrent = profile.status === stageKey;
+      const isBackward = buttonIdx < currentIdx;
+      const label = customLabel || stageKey;
+
+      let btnStyle = "";
+      if (isCurrent) {
+        btnStyle = "bg-neutral-900 text-white border-neutral-900 shadow-sm";
+      } else if (isBackward) {
+        btnStyle = "bg-neutral-50 text-neutral-300 border-neutral-200 cursor-not-allowed opacity-60";
+      } else {
+        btnStyle = "bg-white border-neutral-200 hover:bg-neutral-50 text-neutral-700 hover:border-neutral-300";
+      }
+
+      return `<button ${isBackward ? 'disabled' : ''} onclick="changeStage('${profile.id}', '${stageKey}')" class="px-2.5 py-2 border rounded-xl font-semibold text-center text-xs transition active:scale-[0.98] ${btnStyle}">${label}</button>`;
+    }
+
+    function viewDetails(id) {
+      if (selectedProfileId !== id) confirmingRemovalId = null;
+      selectedProfileId = id;
+      const panel = document.getElementById('detail-panel');
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+
+      if (!p.roles) p.roles = p.role ? [p.role] : ['Developer'];
+      if (p.priority === undefined) p.priority = 'Normal';
+      if (p.rating === undefined) p.rating = 0;
+      if (!p.performanceLog) p.performanceLog = [];
+      selectedOnboardingRoles = [];
+
+      openDetailPanel(460);
+      render(); // Refresh active card states
+
+      const availableRoles = ['Developer', 'Agent', 'Project Manager', 'Moderator'];
+      let inlineRolesHtml = availableRoles.map(role => {
+        const isAssigned = p.roles.includes(role);
+        const style = isAssigned
+          ? "bg-neutral-900 border-neutral-900 text-white font-bold shadow-sm"
+          : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+        return `<button type="button" onclick="toggleRoleInDetails('${p.id}', '${role}')" class="px-2.5 py-1.5 border rounded-lg text-xs font-semibold transition ${style}">${role}</button>`;
+      }).join('');
+
+      let priorityHtml = ['Low', 'Normal', 'High'].map(level => {
+        const isActive = p.priority === level;
+        const style = isActive ? "bg-neutral-900 border-neutral-900 text-white font-bold" : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+        return `<button type="button" onclick="setPriority('${p.id}', '${level}')" class="px-3 py-1.5 border rounded-lg text-xs font-semibold transition ${style}">${level}</button>`;
+      }).join('');
+
+      if (!p.availability) p.availability = 'Available';
+      let availabilityHtml = AVAILABILITY_OPTIONS.map(opt => {
+        const isActive = p.availability === opt;
+        const style = isActive ? "bg-neutral-900 border-neutral-900 text-white font-bold" : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+        return `<button type="button" onclick="setAvailability('${p.id}', '${opt}')" class="px-3 py-1.5 border rounded-lg text-xs font-semibold transition ${style}">${opt}</button>`;
+      }).join('');
+
+      if (!p.skillTypes) p.skillTypes = [];
+      let skillTypeHtml = DEV_SKILL_TYPES.map(st => {
+        const isActive = p.skillTypes.includes(st);
+        const style = isActive
+          ? "bg-neutral-900 border-neutral-900 text-white font-bold shadow-sm"
+          : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+        return `<button type="button" onclick="toggleSkillTypeInDetails('${p.id}', '${st}')" class="px-2.5 py-1.5 border rounded-lg text-xs font-semibold transition ${style}">${st}</button>`;
+      }).join('');
+
+      // Top Header and Meta
+      let html = `
+        <div class="flex justify-between items-start mb-5 pb-4 border-b border-neutral-200">
+          <div class="flex items-center space-x-3.5">
+            <div class="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-200 text-neutral-700 border border-neutral-200/60 flex items-center justify-center font-black text-base shadow-2xs">
+              ${p.name.substring(0,2).toUpperCase()}
+            </div>
+            <div>
+              <h2 class="text-base font-bold tracking-tight text-neutral-900">${p.name}</h2>
+              <p class="text-[10px] text-neutral-400 font-mono mt-0.5">ID: ${p.id}</p>
+              <p class="text-[10px] text-neutral-400 mt-0.5">${p.isTeam ? 'On team' : 'In pipeline'} for ${formatDuration(Date.now() - p.timestamp)} · Updated ${timeAgo(p.lastActivity || p.timestamp)}</p>
+            </div>
+          </div>
+          <button onclick="closeDetailPanel(); selectedProfileId = null; render();" class="text-neutral-400 hover:text-neutral-900 font-bold text-xs uppercase tracking-wider transition bg-neutral-50 px-2.5 py-1.5 border border-neutral-200 rounded-lg">Close</button>
+        </div>
+      `;
+
+      html += `
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3 text-xs">
+          <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Assigned Roles</span>
+          <div class="flex flex-wrap gap-1.5">
+            ${inlineRolesHtml}
+          </div>
+        </div>
+
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-2 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Skills</label>
+          <input type="text" value="${p.skills.join(', ')}" onchange="updateTeamSkills('${p.id}', this.value)" placeholder="e.g. Lowpoly, Realistic (comma separated)" class="w-full bg-white border border-neutral-200 rounded-xl p-2.5 font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition">
+        </div>
+
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3 text-xs">
+          <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Skill Type</span>
+          <div class="flex flex-wrap gap-1.5">
+            ${skillTypeHtml}
+          </div>
+        </div>
+      `;
+
+      html += `
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3 text-xs">
+          <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Priority</span>
+          <div class="flex flex-wrap gap-1.5">
+            ${priorityHtml}
+          </div>
+        </div>
+
+        <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3 text-xs">
+          <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Availability</span>
+          <div class="flex flex-wrap gap-1.5">
+            ${availabilityHtml}
+          </div>
+        </div>
+      `;
+
+      if (p.isTeam && p.roles.includes('Project Manager')) {
+        const pm = p.pmAccess || { status: 'Inactive' };
+        const statusBadgeClass = pm.status === 'Active' ? 'bg-neutral-900 text-white border-neutral-900'
+          : 'bg-white text-neutral-400 border-neutral-200';
+
+        let pmBody = '';
+        if (pm.status === 'Active') {
+          pmBody = `
+            <p class="text-neutral-500 mb-2">This is ${p.name}'s sign-in code. They enter it as "Your Code" after the site access code, every time they sign in.</p>
+            <div class="bg-white border border-neutral-200 rounded-lg p-3 flex items-center justify-between mb-3">
+              <span class="font-mono font-bold text-neutral-900 tracking-widest text-base">${pm.code}</span>
+              <span class="text-[9px] text-neutral-400 uppercase font-bold">Active</span>
+            </div>
+            <p class="text-[10px] text-neutral-400 mb-3">Active since ${timeAgo(pm.activatedAt)}${pm.lastSignIn ? ` · Last signed in ${timeAgo(pm.lastSignIn)}` : ' · Never signed in yet'}</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="regeneratePMCode('${p.id}')" class="py-2 border border-neutral-300 text-neutral-600 rounded-lg text-xs font-semibold hover:bg-neutral-50 transition">Regenerate Code</button>
+              <button onclick="revokePMAccess('${p.id}', 'Manually revoked')" class="py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Kick / Revoke</button>
+            </div>
+          `;
+        } else if (pm.status === 'Revoked') {
+          pmBody = `
+            <p class="text-neutral-500 mb-3">Access revoked ${timeAgo(pm.revokedAt)} — ${pm.revokedReason || 'manually revoked'}.</p>
+            <button onclick="generatePMJoinCode('${p.id}')" class="w-full py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Generate New Code</button>
+          `;
+        } else {
+          pmBody = `
+            <p class="text-neutral-500 mb-3">This PM doesn't have website access yet. Generate a code and send it to them — they'll use it to sign in.</p>
+            <button onclick="generatePMJoinCode('${p.id}')" class="w-full py-2 bg-neutral-900 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition">Generate Code</button>
+          `;
+        }
+
+        html += `
+          <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl text-xs">
+            <div class="flex items-center justify-between mb-3">
+              <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">PM Website Access</span>
+              <span class="px-2 py-0.5 border rounded text-[9px] font-bold uppercase tracking-wide ${statusBadgeClass}">${pm.status}</span>
+            </div>
+            ${pmBody}
+          </div>
+        `;
+      }
+
+      if (!p.isTeam) {
+        html += `
+          <div class="mb-5 text-xs border border-neutral-200 rounded-xl p-4 bg-neutral-50/50">
+            <div class="flex items-center justify-between mb-3">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pipeline Actions</label>
+              <span class="text-[10px] text-neutral-400">In "${p.status}" for ${formatDuration(Date.now() - ((p.stageHistory && p.stageHistory.length) ? p.stageHistory[p.stageHistory.length-1].enteredAt : p.timestamp))}</span>
+            </div>
+            <div class="space-y-3">
+              <div class="grid grid-cols-1">
+                ${createStageButton(p, 'Contacted')}
+              </div>
+
+              <div class="border border-neutral-200/70 rounded-xl p-3 bg-white/80 space-y-2 shadow-2xs">
+                <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider px-1">Candidate Replied</span>
+                <div class="grid grid-cols-2 gap-2">
+                  ${createStageButton(p, 'Replied: Interested', 'Interested')}
+                  ${createStageButton(p, 'Replied: Not Interested', 'Not Interested')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1">
+                ${createStageButton(p, 'On Hold')}
+              </div>
+
+              <div class="border border-neutral-200/70 rounded-xl p-3 bg-white/80 space-y-2 shadow-2xs">
+                <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider px-1">Flags</span>
+                <div class="grid grid-cols-2 gap-2">
+                  ${createStageButton(p, 'Bad: Bad Person', 'Bad Person')}
+                  ${createStageButton(p, 'Bad: Bad Portfolio', 'Bad Portfolio')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                ${createStageButton(p, 'Denied')}
+                ${createStageButton(p, 'Approved')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        if (REAPPLICABLE_STATUSES.includes(p.status)) {
+          html += `
+            <div class="mb-5 p-4 bg-neutral-50 border border-dashed border-neutral-300 rounded-xl text-xs text-center">
+              <p class="text-neutral-600 font-medium mb-2">${p.reapplyCount > 0 ? `Reapplied ${p.reapplyCount} time${p.reapplyCount > 1 ? 's' : ''} before. People change — worth another look if they've improved.` : 'People change. If circumstances improve, they can be given another shot.'}</p>
+              <button onclick="reapplyProfile('${p.id}')" class="w-full py-2.5 bg-neutral-900 text-white rounded-xl text-xs font-semibold hover:bg-neutral-800 transition">Reapply — Move Back to Contacted</button>
+            </div>
+          `;
+        }
+
+        if (p.status === 'Approved') {
+          html += `
+            <div class="border-t border-neutral-200 pt-5 mt-5 text-xs">
+              <div class="bg-neutral-900 text-white rounded-xl p-4 mb-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider">Team Onboarding</h3>
+                <p class="text-[10px] text-neutral-300 mt-0.5">Fill in what you can — all fields are optional and can be edited later.</p>
+              </div>
+
+              <div class="space-y-3.5">
+                <div>
+                  <label class="block font-semibold text-neutral-600 mb-1.5">Roles</label>
+                  <div id="onboarding-roles-matrix-${p.id}" class="flex flex-wrap gap-1.5 p-2 bg-neutral-50 border border-neutral-200 rounded-lg">
+                    ${['Developer', 'Agent', 'Project Manager', 'Moderator'].map(role => {
+                      const isActive = selectedOnboardingRoles.includes(role);
+                      const style = isActive
+                        ? "bg-neutral-900 border-neutral-900 text-white font-bold shadow-sm"
+                        : "bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300";
+                      return `<button type="button" onclick="toggleOnboardingRole('${role}')" data-onb-role="${role}" class="px-2.5 py-1.5 border rounded-md text-xs font-semibold transition ${style}">${role}</button>`;
+                    }).join('')}
+                  </div>
+                  <p class="text-[10px] text-neutral-400 mt-1">Replaces the candidate's current roles once submitted. Leave unselected to keep their existing roles.</p>
+                </div>
+                <div>
+                  <label class="block font-semibold text-neutral-600 mb-1">Skills</label>
+                  <input type="text" id="app-skills" value="${p.skills.join(', ')}" placeholder="e.g. Lowpoly, Realistic (comma separated)" class="w-full border border-neutral-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+                  <p class="text-[10px] text-neutral-400 mt-1">Replaces the candidate's current skills once submitted. Clear it to keep their existing skills.</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Timezone</label><input type="text" id="app-timezone" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Preferred Payment</label><input type="text" id="app-pay-method" placeholder="PayPal / Robux" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">PayPal Rate (USD)</label><input type="text" id="app-pp-price" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Robux Rate</label><input type="text" id="app-rbx-price" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                </div>
+                <div><label class="block font-semibold text-neutral-600 mb-0.5">PayPal Link</label><input type="text" id="app-pp-link" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900 font-mono"></div>
+                <div><label class="block font-semibold text-neutral-600 mb-0.5">Portfolio Link</label><input type="text" id="app-portfolio" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900 font-mono"></div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Discord Username</label><input type="text" id="app-disc-user" value="${p.discord}" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Discord ID</label><input type="text" id="app-disc-id" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900 font-mono"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Roblox Username</label><input type="text" id="app-rblx-user" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Roblox ID</label><input type="text" id="app-rblx-id" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900 font-mono"></div>
+                </div>
+                <div><label class="block font-semibold text-neutral-600 mb-0.5">Specialty</label><input type="text" id="app-style" placeholder="e.g. Architecture, Backend Frameworks" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Hours / Week</label><input type="text" id="app-hours" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                  <div><label class="block font-semibold text-neutral-600 mb-0.5">Avg Turnaround</label><input type="text" id="app-completion" class="w-full border border-neutral-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-neutral-900"></div>
+                </div>
+                <div><label class="block font-semibold text-neutral-600 mb-0.5">About</label><textarea id="app-about" class="w-full border border-neutral-200 rounded-lg p-2 h-16 focus:outline-none focus:ring-2 focus:ring-neutral-900"></textarea></div>
+                <button onclick="submitApplication('${p.id}')" class="w-full bg-neutral-900 hover:bg-neutral-800 text-white font-bold py-2.5 rounded-xl mt-2 transition active:scale-[0.99] shadow-sm">Complete Team Onboarding</button>
+              </div>
+            </div>
+          `;
+        }
+      } else {
+        const app = p.application || {};
+
+        var discordIdentityHtml = `
+          <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3 text-xs">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Discord Identity</span>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[9px] font-bold uppercase tracking-wide text-neutral-400 mb-1">Discord Name</label>
+                <input type="text" value="${(p.name || '').replace(/"/g, '&quot;')}" onchange="updateProfileIdentity('${p.id}', 'name', this.value)" placeholder="Discord Name" class="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+              </div>
+              <div>
+                <label class="block text-[9px] font-bold uppercase tracking-wide text-neutral-400 mb-1">Discord Username</label>
+                <input type="text" value="${(p.username || '').replace(/"/g, '&quot;')}" onchange="updateProfileIdentity('${p.id}', 'username', this.value)" placeholder="Discord Username" class="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-neutral-600 focus:outline-none focus:ring-2 focus:ring-neutral-900">
+              </div>
+            </div>
+          </div>
+        `;
+        const ratingStars = [1,2,3,4,5].map(n => `<button onclick="setRating('${p.id}', ${n})" class="text-xl leading-none transition duration-100 ${n <= p.rating ? 'text-neutral-900 scale-105 font-bold' : 'text-neutral-200 hover:text-neutral-400'}">${n <= p.rating ? '★' : '☆'}</button>`).join('');
+        const perfEntries = (p.performanceLog || []).map(entry => `
+          <div class="p-3 bg-neutral-50 border border-neutral-200 rounded-xl shadow-2xs">
+            <p class="text-[9px] text-neutral-400 font-bold tracking-wide uppercase mb-1">${new Date(entry.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+            <p class="text-neutral-700 font-medium leading-relaxed">${entry.text}</p>
+          </div>
+        `).join('') || '<p class="text-neutral-400 text-center py-2 italic">No performance logs noted yet.</p>';
+
+        const assignedJobs = getJobsForProfile(p.id);
+        const assignedJobsHtml = assignedJobs.length ? assignedJobs.map(j => {
+          const deadlineInfo = jobDeadlineInfo(j);
+          const myTasks = (j.devTasks && j.devTasks[p.id]) || [];
+          const doneCount = myTasks.filter(t => t.completed).length;
+          const assignedAs = j.assignedPMIds.includes(p.id) ? 'Project Manager' : 'Developer';
+          const roleMismatch = !(p.roles || []).includes(assignedAs);
+          return `
+          <div onclick="switchView('jobs'); viewJobDetails('${j.id}');" class="bg-neutral-50 border ${roleMismatch ? 'border-neutral-900' : 'border-neutral-200'} rounded-lg px-3 py-2 cursor-pointer hover:border-neutral-300 transition">
+            <div class="flex items-center justify-between">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-neutral-800 truncate">${j.title}</p>
+                <p class="text-[10px] text-neutral-400 truncate">${j.price || 'No price set'} · <span class="font-semibold text-neutral-500">${j.progressStatus}</span></p>
+              </div>
+              ${deadlineInfo ? `<span class="text-[9px] font-bold uppercase tracking-wide shrink-0 ${deadlineInfo.overdue ? 'text-neutral-900' : 'text-neutral-400'}">${deadlineInfo.label}</span>` : ''}
+            </div>
+            ${roleMismatch ? `<p class="text-[9px] font-bold uppercase tracking-wide text-neutral-900 bg-neutral-100 border border-neutral-200 rounded px-1.5 py-1 mt-1.5">Assigned as ${assignedAs}, but no longer has that role</p>` : ''}
+            ${myTasks.length ? `
+              <div class="mt-1.5 pt-1.5 border-t border-neutral-200">
+                <p class="text-[9px] font-bold uppercase tracking-wide text-neutral-400 mb-1">Tasks (${doneCount}/${myTasks.length})</p>
+                ${myTasks.map(t => `<p class="text-[10px] ${t.completed ? 'line-through text-neutral-400' : 'text-neutral-600'}">${t.text || '(untitled task)'}</p>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `; }).join('') : '<p class="text-neutral-400 italic">Not assigned to any jobs yet.</p>';
+
+        html += `
+          ${discordIdentityHtml}
+
+          <div class="mb-5 p-4 bg-neutral-50 border border-neutral-200 rounded-xl text-xs">
+            <span class="block text-[9px] uppercase font-bold text-neutral-400 tracking-wider mb-2">Performance Assessment</span>
+            <div class="flex space-x-1.5 bg-white p-2 border border-neutral-200 rounded-xl w-max shadow-2xs">${ratingStars}</div>
+          </div>
+
+          <div class="space-y-4 text-xs">
+            <div class="grid grid-cols-2 gap-2 border-b border-neutral-100 pb-3">
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Timezone</span>
+                <input type="text" value="${app.timezone || ''}" onchange="updateTeamField('${p.id}', 'timezone', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Preferred Payment</span>
+                <input type="text" value="${app.paymentMethod || ''}" onchange="updateTeamField('${p.id}', 'paymentMethod', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 border-b border-neutral-100 pb-3">
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">PayPal Rate (USD)</span>
+                <input type="text" value="${app.paypalPrice || ''}" onchange="updateTeamField('${p.id}', 'paypalPrice', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Robux Rate</span>
+                <input type="text" value="${app.robuxPrice || ''}" onchange="updateTeamField('${p.id}', 'robuxPrice', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+            </div>
+            <div>
+              <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">PayPal Link</span>
+              <input type="text" value="${app.paypalLink || ''}" onchange="updateTeamField('${p.id}', 'paypalLink', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 font-mono text-[11px] focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+            </div>
+            <div>
+              <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Portfolio Link</span>
+              <input type="text" value="${app.portfolioLink || ''}" onchange="updateTeamField('${p.id}', 'portfolioLink', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 font-mono text-[11px] focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-2 border-b border-neutral-100 pb-3">
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Discord Username</span>
+                <input type="text" value="${app.discordUser || ''}" onchange="updateTeamField('${p.id}', 'discordUser', this.value); render();" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Discord ID</span>
+                <input type="text" value="${app.discordId || ''}" onchange="updateTeamField('${p.id}', 'discordId', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 font-mono text-[11px] focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 border-b border-neutral-100 pb-3">
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Roblox Username</span>
+                <input type="text" value="${app.robloxUser || ''}" onchange="updateTeamField('${p.id}', 'robloxUser', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Roblox ID</span>
+                <input type="text" value="${app.robloxId || ''}" onchange="updateTeamField('${p.id}', 'robloxId', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 font-mono text-[11px] focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+            </div>
+            <div>
+              <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Specialty</span>
+              <input type="text" value="${app.styleSpecialty || ''}" onchange="updateTeamField('${p.id}', 'styleSpecialty', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-2 border-b border-neutral-100 pb-3">
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Hours / Week</span>
+                <input type="text" value="${app.hoursPerWeek || ''}" onchange="updateTeamField('${p.id}', 'hoursPerWeek', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+              <div>
+                <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide">Avg Turnaround</span>
+                <input type="text" value="${app.completionTime || ''}" onchange="updateTeamField('${p.id}', 'completionTime', this.value)" class="w-full border border-neutral-200 rounded-lg p-2 mt-1 focus:ring-2 focus:ring-neutral-900 focus:outline-none">
+              </div>
+            </div>
+            <div>
+              <span class="text-neutral-400 font-bold block uppercase text-[9px] tracking-wide mb-1">About</span>
+              <textarea onchange="updateTeamField('${p.id}', 'aboutMe', this.value)" class="w-full border border-neutral-200 rounded-xl p-2.5 h-20 focus:outline-none focus:ring-2 focus:ring-neutral-900 font-medium">${app.aboutMe || ''}</textarea>
+            </div>
+          </div>
+
+          <div class="border-t border-neutral-200 pt-5 mt-5 text-xs">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Performance Log</label>
+            <div class="flex gap-2 mb-2">
+              <textarea id="perf-input-${p.id}" placeholder="Add a dated note about workflow, speed, or communication..." class="flex-1 border border-neutral-200 rounded-xl p-2.5 h-16 focus:outline-none focus:ring-2 focus:ring-neutral-900"></textarea>
+            </div>
+            <button onclick="addPerformanceEntry('${p.id}')" class="w-full mb-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-wide transition shadow-2xs">Add Entry</button>
+            <div class="space-y-2.5 h-48 overflow-y-auto pr-1 border border-neutral-100 p-2 rounded-xl bg-neutral-50/50">${perfEntries}</div>
+          </div>
+
+          <div class="border-t border-neutral-200 pt-5 mt-5 text-xs">
+            <div class="flex items-center justify-between mb-2">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Jobs Assigned</label>
+              <button onclick="openAssignPickerForProfile('${p.id}')" class="px-2.5 py-1 bg-neutral-900 text-white rounded-md text-[10px] font-bold uppercase">+ Add to Job</button>
+            </div>
+            <div class="space-y-1.5">
+              ${assignedJobsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      html += `
+        <div class="border-t border-neutral-200 pt-5 mt-5 text-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1.5">Note (saves automatically)</label>
+          <textarea oninput="saveNotes('${p.id}', this.value)" placeholder="Add any context worth remembering..." class="w-full border border-neutral-200 bg-neutral-50 rounded-xl p-3 h-24 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition font-medium">${p.notes || ''}</textarea>
+        </div>
+      `;
+
+      if (p.isTeam) {
+        if (confirmingRemovalId === p.id) {
+          html += `
+            <div class="border-t border-neutral-200 pt-5 mt-5">
+              <p class="text-xs font-bold text-neutral-800 text-center mb-1">Remove ${p.name} from the team?</p>
+              <p class="text-[10px] text-neutral-400 text-center mb-3">They'll move to the Archive. You can restore them anytime.</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="cancelRemoveFromTeam()" class="py-2.5 border border-neutral-300 text-neutral-600 rounded-xl text-xs font-semibold hover:bg-neutral-50 transition">Cancel</button>
+                <button onclick="removeFromTeam('${p.id}')" class="py-2.5 bg-neutral-900 text-white rounded-xl text-xs font-semibold hover:bg-neutral-800 transition flex items-center justify-center gap-1.5">${trashIcon('w-3.5 h-3.5')} Yes, Remove</button>
+              </div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="border-t border-neutral-200 pt-5 mt-5">
+              <button onclick="requestRemoveFromTeam('${p.id}')" class="w-full py-2.5 border border-neutral-300 text-neutral-600 rounded-xl text-xs font-semibold hover:bg-neutral-900 hover:text-white hover:border-neutral-900 transition flex items-center justify-center gap-1.5">${trashIcon('w-3.5 h-3.5')} Remove from Team</button>
+              <p class="text-[10px] text-neutral-400 mt-1.5 text-center">Moves this profile to the Archive. You can restore them or leave them off the team.</p>
+            </div>
+          `;
+        }
+      }
+
+      panel.innerHTML = html;
+    }
+
+    function categorizeActivityMessage(message) {
+      const m = message.toLowerCase();
+      if (m.includes('stage changed')) return 'Pipeline';
+      if (m.includes('reapplied')) return 'Reapply';
+      if (m.includes('role')) return 'Roles';
+      if (m.includes('tag')) return 'Tags';
+      if (m.includes('rating')) return 'Performance';
+      if (m.includes('performance entry')) return 'Performance';
+      if (m.includes('skills')) return 'Skills';
+      if (m.includes('priority')) return 'Priority';
+      if (m.includes('availability')) return 'Availability';
+      if (m.includes('pinned') || m.includes('unpinned')) return 'Pin';
+      if (m.includes('archived') || m.includes('removed from team')) return 'Archive';
+      if (m.includes('restored')) return 'Archive';
+      if (m.includes('created') && m.includes('job')) return 'Job Created';
+      if (m.includes('job')) return 'Job';
+      if (m.includes('progress status')) return 'Job Status';
+      if (m.includes('attached')) return 'Files';
+      if (m.includes('team roster') || m.includes('onboarding')) return 'Team';
+      if (m.includes('profile created')) return 'Created';
+      return 'General';
+    }
+
+    function renderActivityLog(target) {
+      const limit = groupLimits['activity'] || PAGE_SIZE;
+      const visible = activityLog.slice(0, limit);
+      const remaining = activityLog.length - visible.length;
+
+      let rows = visible.map(entry => {
+        const profile = profiles.find(p => p.id === entry.profileId);
+        const job = jobs.find(j => j.id === entry.profileId);
+        const category = categorizeActivityMessage(entry.message || '');
+        const typeBadge = job
+          ? `<span class="px-1.5 py-0.5 bg-neutral-900 text-white rounded text-[9px] font-bold uppercase tracking-wide shrink-0">Job</span>`
+          : profile
+          ? `<span class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 text-neutral-600 rounded text-[9px] font-bold uppercase tracking-wide shrink-0">${profile.archived ? 'Archived' : profile.isTeam ? 'Team' : 'Outreach'}</span>`
+          : '';
+
+        return `
+        <div class="bg-white border border-neutral-200/80 rounded-xl p-4 shadow-2xs">
+          <div class="flex items-center gap-1.5 flex-wrap mb-1">
+            ${typeBadge}
+            <span class="px-1.5 py-0.5 bg-white border border-neutral-200 text-neutral-400 rounded text-[9px] font-bold uppercase tracking-wide shrink-0">${category}</span>
+          </div>
+          <p class="text-sm text-neutral-800"><span class="font-bold text-neutral-900">${entry.profileName || 'Unknown'}</span> <span class="text-neutral-500 font-medium">— ${entry.message}</span></p>
+          <p class="text-[10px] text-neutral-400 font-semibold mt-1.5 uppercase tracking-wider">${timeAgo(entry.timestamp)} · ${new Date(entry.timestamp).toLocaleString()}</p>
+        </div>
+      `; }).join('');
+
+      let loadMoreHtml = remaining > 0 ? `
+        <button onclick="expandGroup('activity')" class="w-full mt-3 py-2.5 text-xs font-bold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 rounded-xl transition">
+          Show ${Math.min(remaining, PAGE_SIZE)} more (${remaining} remaining)
+        </button>
+      ` : '';
+
+      target.innerHTML = `
+        <div class="max-w-3xl space-y-3.5">
+          <h2 class="text-xs font-bold tracking-wider text-neutral-400 uppercase mb-1">Activity Log (${activityLog.length} entries)</h2>
+          ${rows || '<p class="text-xs text-neutral-400 p-8 text-center italic border border-dashed rounded-xl bg-white">No activity recorded yet.</p>'}
+          ${loadMoreHtml}
+        </div>
+      `;
+    }
+
+    function renderOverviewAnalytics(target) {
+      const totalOutreach = profiles.filter(x => !x.isTeam && !x.archived).length;
+      const totalTeam = profiles.filter(x => x.isTeam && !x.archived).length;
+      const replies = profiles.filter(x => x.status === 'Replied: Interested' || x.status === 'Replied: Not Interested' || x.status === 'Approved').length;
+      const conversionRate = totalOutreach > 0 ? ((replies / totalOutreach) * 100).toFixed(1) : '0.0';
+
+      const teamRoleOptions = ['Developer', 'Agent', 'Project Manager', 'Moderator'];
+      const teamCounts = teamRoleOptions.map(role => ({
+        role,
+        count: profiles.filter(p => p.isTeam && !p.archived && (p.roles || []).includes(role)).length
+      }));
+      const teamCountsHtml = teamCounts.map(t => `
+        <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center">
+          <strong class="text-neutral-700 font-semibold text-xs">${t.role}</strong>
+          <span class="font-mono font-bold text-neutral-900 text-xs">${t.count} member${t.count === 1 ? '' : 's'}</span>
+        </div>
+      `).join('');
+
+      const stageDurations = {};
+      profiles.forEach(p => {
+        const hist = p.stageHistory || [];
+        for (let i = 0; i < hist.length - 1; i++) {
+          const stage = hist[i].stage;
+          const duration = hist[i+1].enteredAt - hist[i].enteredAt;
+          if (!stageDurations[stage]) stageDurations[stage] = [];
+          stageDurations[stage].push(duration);
+        }
+      });
+      const stageAvgHtml = STAGE_ORDER.map(st => {
+        const arr = stageDurations[st] || [];
+        if (arr.length === 0) return `<div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center"><strong class="text-neutral-700 font-semibold text-xs">${st}</strong> <span class="text-neutral-400 font-medium text-xs">Not enough data</span></div>`;
+        const avg = arr.reduce((a,b) => a+b, 0) / arr.length;
+        return `<div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center"><strong class="text-neutral-700 font-semibold text-xs">${st}</strong> <span class="font-mono font-bold text-neutral-900 text-xs">${formatDuration(avg)} average</span></div>`;
+      }).join('');
+
+      const weekMs = 7 * 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const weekBuckets = [];
+      for (let i = 7; i >= 0; i--) {
+        const weekStart = now - (i+1) * weekMs;
+        const weekEnd = now - i * weekMs;
+        const count = profiles.filter(p => p.timestamp >= weekStart && p.timestamp < weekEnd).length;
+        weekBuckets.push(count);
+      }
+      const maxCount = Math.max(1, ...weekBuckets);
+      const trendHtml = weekBuckets.map((c, idx) => {
+        const widthPct = (c / maxCount) * 100;
+        const label = idx === 7 ? 'This week' : `${7 - idx}w ago`;
+        return `
+          <div class="flex items-center space-x-3 text-[10px] font-medium">
+            <span class="w-14 text-neutral-400 font-bold shrink-0 uppercase tracking-wide">${label}</span>
+            <div class="flex-1 bg-neutral-100 rounded-full h-3 overflow-hidden border border-neutral-200/30">
+              <div class="bg-neutral-900 h-full rounded-full transition-all duration-300" style="width:${widthPct}%"></div>
+            </div>
+            <span class="w-6 text-right font-mono font-bold text-neutral-800">${c}</span>
+          </div>
+        `;
+      }).join('');
+
+      // ---- Job analytics ----
+      const totalJobs = jobs.length;
+      const completedJobs = jobs.filter(j => j.progressStatus === 'Finished' || j.progressStatus === 'Paid');
+      const turnaroundDurations = completedJobs
+        .map(j => {
+          const finishedEntry = (j.progressHistory || []).find(h => h.status === 'Finished' || h.status === 'Paid');
+          return finishedEntry ? finishedEntry.enteredAt - j.createdAt : null;
+        })
+        .filter(d => d !== null && d >= 0);
+      const avgTurnaround = turnaroundDurations.length
+        ? formatDuration(turnaroundDurations.reduce((a, b) => a + b, 0) / turnaroundDurations.length)
+        : 'Not enough data';
+
+      const clientJobCounts = {};
+      jobs.forEach(j => {
+        if (!j.clientUsername) return;
+        const key = j.clientUsername.toLowerCase();
+        clientJobCounts[key] = clientJobCounts[key] || { name: j.clientName, count: 0 };
+        clientJobCounts[key].count++;
+      });
+      const topClient = Object.values(clientJobCounts).sort((a, b) => b.count - a.count)[0];
+
+      const devJobCounts = {};
+      jobs.forEach(j => {
+        (j.assignedDevIds || []).forEach(id => { devJobCounts[id] = (devJobCounts[id] || 0) + 1; });
+      });
+      const topDevEntry = Object.entries(devJobCounts).sort((a, b) => b[1] - a[1])[0];
+      const topDev = topDevEntry ? profiles.find(p => p.id === topDevEntry[0]) : null;
+
+      const jobAnalyticsHtml = `
+        <div class="grid grid-cols-2 gap-4 text-xs">
+          <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center">
+            <strong class="text-neutral-700 font-semibold text-xs">Total Jobs</strong>
+            <span class="font-mono font-bold text-neutral-900 text-xs">${totalJobs}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center">
+            <strong class="text-neutral-700 font-semibold text-xs">Completed</strong>
+            <span class="font-mono font-bold text-neutral-900 text-xs">${completedJobs.length}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center">
+            <strong class="text-neutral-700 font-semibold text-xs">Avg. Turnaround</strong>
+            <span class="font-mono font-bold text-neutral-900 text-xs">${avgTurnaround}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center">
+            <strong class="text-neutral-700 font-semibold text-xs">Top Client</strong>
+            <span class="font-mono font-bold text-neutral-900 text-xs truncate ml-2">${topClient ? `${topClient.name} (${topClient.count})` : 'No data'}</span>
+          </div>
+          <div class="p-3.5 border border-neutral-200 bg-neutral-50 rounded-xl flex justify-between items-center col-span-2">
+            <strong class="text-neutral-700 font-semibold text-xs">Most Assigned Developer</strong>
+            <span class="font-mono font-bold text-neutral-900 text-xs truncate ml-2">${topDev ? `${topDev.name} (${topDevEntry[1]} job${topDevEntry[1] === 1 ? '' : 's'})` : 'No data'}</span>
+          </div>
+        </div>
+      `;
+
+      target.innerHTML = `
+        <div class="max-w-4xl mx-auto space-y-8">
+          <div>
+            <h2 class="text-xs font-bold tracking-wider text-neutral-400 uppercase mb-3">Recruiting Pipeline</h2>
+            <div class="space-y-4">
+              <div class="grid grid-cols-3 gap-4">
+                <div class="bg-white border border-neutral-200 p-5 rounded-xl shadow-xs">
+                  <span class="text-[10px] uppercase font-bold text-neutral-400 tracking-wider">Total Pipeline Candidates</span>
+                  <p class="text-3xl font-black mt-1 tracking-tight text-neutral-900">${totalOutreach}</p>
+                  <p class="text-[10px] text-neutral-400 mt-1">Everyone currently in outreach, at any stage</p>
+                </div>
+                <div class="bg-white border border-neutral-200 p-5 rounded-xl shadow-xs">
+                  <span class="text-[10px] uppercase font-bold text-neutral-400 tracking-wider">Active Team Members</span>
+                  <p class="text-3xl font-black mt-1 tracking-tight text-neutral-900">${totalTeam}</p>
+                  <p class="text-[10px] text-neutral-400 mt-1">Candidates who have joined the team roster</p>
+                </div>
+                <div class="bg-white border border-neutral-200 p-5 rounded-xl shadow-xs">
+                  <span class="text-[10px] uppercase font-bold text-neutral-400 tracking-wider">Response Rate</span>
+                  <p class="text-3xl font-black mt-1 tracking-tight text-neutral-900">${conversionRate}%</p>
+                  <p class="text-[10px] text-neutral-400 mt-1">Replied or approved, out of everyone contacted</p>
+                </div>
+              </div>
+
+              <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-xs">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">Team Headcount</h3>
+                <p class="text-[10px] text-neutral-400 mb-4">How many active team members are in each role</p>
+                <div class="grid grid-cols-2 gap-4 text-xs">${teamCountsHtml}</div>
+              </div>
+
+              <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-xs">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">Average Time in Stage</h3>
+                <p class="text-[10px] text-neutral-400 mb-4">How long candidates typically spend in each pipeline stage before moving on</p>
+                <div class="grid grid-cols-2 gap-4 text-xs">${stageAvgHtml}</div>
+              </div>
+
+              <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-xs">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">Candidates Added — Last 8 Weeks</h3>
+                <p class="text-[10px] text-neutral-400 mb-4">New outreach profiles created per week</p>
+                <div class="space-y-3">${trendHtml}</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="text-xs font-bold tracking-wider text-neutral-400 uppercase mb-3">Jobs</h2>
+            <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-xs">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">Job Analytics</h3>
+              <p class="text-[10px] text-neutral-400 mb-4">Turnaround speed, top clients, and most active developers</p>
+              ${jobAnalyticsHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    switchView('outreach');
+  </script>
+</body>
+</html>
